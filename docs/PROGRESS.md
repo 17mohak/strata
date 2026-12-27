@@ -68,7 +68,7 @@ benchmarks, so the published numbers describe the code visitors get.
 | Decision | Why |
 |---|---|
 | HTDemucs in the browser, 16-bit on WebGPU | 1.1 s per 7.8 s window on the Radeon 780M. WASM needs 4.3 s |
-| Beat model exported again with its windows gathered in one step | It opened in 20 to 40 s in a browser. Now it takes about 3, with the same output to six decimals |
+| Beat model exported again with its windows gathered in one step | It opened in 20 to 40 s in a browser. Now it takes about 3, with the same output to within 0.00001 |
 | Two workers | The splitter starts at once while the listening models open |
 | The picture slows to 24 frames while a song is split | Both use the same graphics chip. Splitting got twice as fast |
 | One All-In-One model instead of the ensemble of eight | 2.7 MB instead of 22. About 5 s of processor time for a four minute song. The ensemble was not scored, so what it would add is not known |
