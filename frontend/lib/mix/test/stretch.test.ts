@@ -234,6 +234,18 @@ test("under a loud bass and voice, drum hits stay in time when onsets are read f
   }
 });
 
+test("what a separator leaves in the drums of a song without drums decides nothing", (t) => {
+  // Bursts at about -60 dB, which are sudden in their own channel and inaudible under the tone.
+  const residue = Float32Array.from({ length: RATE * 10 }, (_, i) => (i % 9000 < 1500 ? 0.002 : 0.0002) * (random() * 2 - 1));
+  let worst = 0;
+  for (const ratio of RATIOS) {
+    const out = stretch([residue, sine(RATE * 10, 55)], RATE * 4, ratio, 0, [0])[1].subarray(RATE);
+    for (let i = 1; i < out.length; i++) worst = Math.max(worst, Math.abs(out[i] - out[i - 1]) / (Math.sin(Math.PI * 55 / RATE)));
+  }
+  t.diagnostic(`steepest step against a clean tone: ${worst.toFixed(3)}`);
+  assert.ok(worst < 1.2, `step ${worst}`);
+});
+
 test("naming onset channels keeps the splice points shared", () => {
   const parts = stems();
   parts[7] = parts[2];

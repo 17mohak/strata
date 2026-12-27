@@ -82,6 +82,7 @@ export class StemStretcher {
   #found = -Infinity;              // position of the onset found last
   readonly #energy = new Float64Array(12);   // of the last blocks, as the measure of what counts as sudden
   readonly #edge = new Float64Array(12);
+  #loud = 0;                       // energy of the whole mix, falling slowly after a loud moment
   #block = 0;
 
   constructor({ channels, sampleRate, onsetChannels = [] }: StretcherOptions) {
@@ -130,6 +131,7 @@ export class StemStretcher {
     this.#played = this.#found = -Infinity;
     this.#energy.fill(0);
     this.#edge.fill(0);
+    this.#loud = 0;
     // Start early enough for the first search and for the onset detector to know what is normal here.
     this.#filled = (Math.floor((frame - this.#piece - 2 * this.#search) / FETCH) - this.#energy.length) * FETCH;
   }
@@ -273,6 +275,9 @@ export class StemStretcher {
         sum[start + i] += from[i];
       }
     }
+    let loud = 0;
+    for (let i = 0; i < FETCH; i++) loud += sum[start + i] * sum[start + i];
+    this.#loud = Math.max(loud, 0.98 * this.#loud);
     if (this.#hits !== sum) {
       for (let i = 0; i < FETCH; i++) this.#hits[start + i] = 0;
       for (let c = 0; c < this.#onsetChannels.length; c++) {
@@ -304,8 +309,10 @@ export class StemStretcher {
     this.#energy[this.#block] = energy;
     this.#edge[this.#block] = edge;
     this.#block = (this.#block + 1) % blocks;
-    // -60 dB below full scale nothing counts as an attack.
+    // Below -60 dB of full scale nothing counts as an attack, nor does anything 40 dB below the mix. That is what a
+    // separator leaves in the drums of a song without drums.
     const floor = FETCH * 1e-6;
+    if (energy < 1e-4 * this.#loud) return;
     if (energy < this.#sudden * usual / blocks + floor && edge < this.#sudden * usualEdge / blocks + floor) return;
 
     // The attack begins where the signal first moves at a good part of the block's fastest pace.
