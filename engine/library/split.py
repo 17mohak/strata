@@ -1,4 +1,4 @@
-"""Split and fingerprint the library clips on an NVIDIA GPU: split.py [--watch]. Offline work only; the app never runs this.
+"""Split and fingerprint the library clips on an NVIDIA GPU: split.py [--watch] [--gentle]. Offline work only; the app never runs this.
 
 Takes the middle 21.8 s of each clip (three model windows) and writes mono int16 layers, drums, bass, other and
 vocals one after another, to work/library/stems/<id>.s16, and four CLAP embeddings to work/library/dna/<id>.f32.
@@ -58,6 +58,7 @@ def fingerprint(y, windows=2):
 
 
 idle, n, t0 = 0, 0, time.time()
+began = time.time()
 while True:
     todo = [f for f in sorted((WORK / "audio").glob("*.mp3")) if not (WORK / "seen" / f.stem).exists()]
     if not todo:
@@ -68,6 +69,9 @@ while True:
         continue
     idle = 0
     for f in todo:
+        if "--gentle" in sys.argv:  # rest as long as the last clip took, so the graphics card is idle half the time
+            time.sleep(min(6.0, time.time() - began))
+        began = time.time()
         while len(list((WORK / "stems").glob("*.s16"))) > 60:  # let the CPU half catch up instead of filling the disk
             time.sleep(1)
         try:
