@@ -9,7 +9,7 @@ import { planMix, timeInA, timeInB, type MixPlan } from "../mix/align.ts";
 import { findClashes, type Clash } from "../mix/clash.ts";
 import type { StretchJob, StretchNews } from "../work/stretch.worker.ts";
 import { controls, deck, freshStrips, type Strip } from "./deck.ts";
-import { DEMOS, loadDemo } from "./demos.ts";
+import { DEMOS, loadAnalysis, loadLayers } from "./demos.ts";
 import { getSong, loadAudio } from "./library.ts";
 import { Store } from "./store.ts";
 
@@ -60,9 +60,13 @@ export async function bring(id: string) {
     const demo = DEMOS.find((d) => d.id === id);
     let guest: Guest, sound: Record<Stem, [Int16Array, Int16Array]> | null;
     if (demo) {
-      const d = await loadDemo(demo, controls.player.ctx, (progress) => stack.set((s) => ({ work: s.work && { ...s.work, progress } })), signal);
-      guest = { id, title: demo.title, artist: demo.artist, analysis: d.analysis, levels: d.levels };
-      sound = d.stems;
+      guest = { id, title: demo.title, artist: demo.artist, ...(await loadAnalysis(demo, signal)) };
+      const got = {} as Record<Stem, [Int16Array, Int16Array]>;
+      await loadLayers(demo, controls.player.ctx, (s, pcm, progress) => {
+        got[s] = pcm;
+        stack.set((d) => ({ work: d.work && { ...d.work, progress } }));
+      }, signal);
+      sound = got;
     } else {
       const s = await getSong(id);
       if (!s) throw new Error("That song is no longer in the crate.");

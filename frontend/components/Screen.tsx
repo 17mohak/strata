@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { barTime, nearestBar } from "@/lib/engine/metre";
 import type { SongEvent } from "@/lib/engine/types";
 import { Overlay } from "@/lib/screen/overlay";
+import { Flat } from "@/lib/screen/flat";
 import type { Stage } from "@/lib/screen/stage";
 import { controls, deck } from "@/lib/state/deck";
 import { useStore } from "@/lib/state/store";
@@ -13,7 +14,7 @@ import { mono } from "./Jog";
 /** The glass. Holds the WebGL stage, the text overlay, and every gesture made on the picture. */
 export function Screen() {
   const host = useRef<HTMLDivElement>(null), gl = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null);
-  const stage = useRef<Stage | null>(null), overlay = useRef<Overlay | null>(null);
+  const stage = useRef<Stage | Flat | null>(null), overlay = useRef<Overlay | null>(null);
   const [failed, setFailed] = useState(false);
   const [event, setEvent] = useState<SongEvent | null>(null);
   const [fps, setFps] = useState<string | null>(null);
@@ -22,19 +23,24 @@ export function Screen() {
   const demo = song?.demo;
 
   useEffect(() => {
-    let live = true, st: Stage | null = null;
-    const showFps = new URLSearchParams(location.search).has("fps");
+    let live = true, st: Stage | Flat | null = null;
+    const ask = new URLSearchParams(location.search), showFps = ask.has("fps");
     overlay.current = new Overlay(over.current!, mono());
     let shown: SongEvent | null = null, count = 0;
     void import("@/lib/screen/stage").then(({ Stage }) => {
       if (!live) return;
       try {
-        st = new Stage(host.current!, gl.current!);
+        if (ask.get("gl") === "off") throw new Error("asked for the plain picture");
+        const real = new Stage(host.current!, gl.current!);
+        st = real;
+        setRecordSource({ stage: real, overlay: overlay.current!, text: over.current! });
       } catch {
-        return setFailed(true);
+        // no WebGL: the flat view still shows where everything is, and the cross-section is the only view there is
+        st = new Flat(host.current!);
+        setFailed(true);
+        deck.set({ view: "section" });
       }
       stage.current = st;
-      setRecordSource({ stage: st, overlay: over.current! });
       if (showFps) Object.assign(window, { stage: st, strata: { controls, deck } }); // handles for testing by hand
       st.onFrame = (v) => {
         overlay.current!.draw(v);
@@ -146,7 +152,7 @@ export function Screen() {
     >
       <canvas ref={gl} className="gl" aria-hidden />
       <canvas ref={over} className="over" aria-hidden />
-      {failed && <p className="readout centre">This browser has 3D graphics turned off. Play, solo, loops and exports still work below.</p>}
+      {failed && <p className="readout plain">3D graphics are turned off in this browser, so this is the plain view. Everything else works.</p>}
       {phase === "empty" && <p className="readout centre">Drop a song on the deck, or open the crate.</p>}
       {work && (
         <div className="readout work" role="status">

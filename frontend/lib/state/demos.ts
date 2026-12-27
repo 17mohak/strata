@@ -30,19 +30,20 @@ export function unpackAnalysis(j: { analysis: Analysis; levels: BarLevels }): { 
   };
 }
 
-export async function loadDemo(d: Demo, ctx: AudioContext, onProgress: (p: number) => void, signal: AbortSignal) {
-  const base = `/demos/${d.id}`;
-  const packed = await fetch(`${base}/analysis.json`, { signal }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`analysis ${r.status}`))));
+/** The analysis first, which is small and is all the picture needs. */
+export async function loadAnalysis(d: Demo, signal: AbortSignal) {
+  const r = await fetch(`/demos/${d.id}/analysis.json`, { signal });
+  if (!r.ok) throw new Error(`analysis ${r.status}`);
+  return unpackAnalysis(await r.json());
+}
+
+/** The four layers. All at once: a browser decodes each on its own thread, and one after another took far longer. */
+export async function loadLayers(d: Demo, ctx: AudioContext, onLayer: (s: Stem, pcm: [Int16Array, Int16Array], done: number) => void, signal: AbortSignal) {
   let done = 0;
-  onProgress(0.1);
-  const stems = {} as Record<Stem, [Int16Array, Int16Array]>;
-  // one at a time: four decoded stems at once is several hundred megabytes of float audio
-  for (const s of STEMS) {
-    const r = await fetch(`${base}/${s}.ogg`, { signal });
+  await Promise.all(STEMS.map(async (s) => {
+    const r = await fetch(`/demos/${d.id}/${s}.ogg`, { signal });
     if (!r.ok) throw new Error(`${s} ${r.status}`);
     const b = await ctx.decodeAudioData(await r.arrayBuffer());
-    stems[s] = [toPcm(b.getChannelData(0)), toPcm(b.getChannelData(1))];
-    onProgress(0.1 + (0.9 * ++done) / STEMS.length);
-  }
-  return { ...unpackAnalysis(packed), stems };
+    if (!signal.aborted) onLayer(s, [toPcm(b.getChannelData(0)), toPcm(b.getChannelData(1))], ++done / STEMS.length);
+  }));
 }

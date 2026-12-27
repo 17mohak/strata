@@ -91,7 +91,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .glass-inner { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: calc(var(--u) * 8); background: #030404; touch-action: none; cursor: grab; }
 .glass-inner:active { cursor: grabbing; }
 .glass-inner.view-section { cursor: crosshair; }
-.glass-inner canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.glass-inner canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .bezel {
   position: absolute; inset: calc(var(--u) * -3); pointer-events: none;
   border: calc(var(--u) * 26) solid #0000; border-image: url(/hw/bezel_screen.webp) 66 / calc(var(--u) * 26) stretch;
@@ -109,6 +109,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .caption span { color: #f3efe5; }
 .credit { right: 1.6em; bottom: 1.2em; opacity: 0.62; font-size: max(9px, calc(var(--u) * 10)); }
 .view-section .credit { display: none; }
+.plain { right: 1.6em; top: 44px; opacity: 0.75; }
 .centre { inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; }
 .work { left: 50%; top: 1.3em; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em 1.4em; padding: 0.6em 1.1em 0.8em; background: #050505cc; border-radius: 0.4em; overflow: hidden; width: max-content; max-width: 92%; }
 .work i { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--amber); transform-origin: 0 50%; transition: transform 0.4s; box-shadow: 0 0 8px var(--amber); }
@@ -279,8 +280,10 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .pocket .screen { min-height: calc(var(--u) * 170); }
 .keysplate { padding: calc(var(--u) * 22) calc(var(--u) * 14) calc(var(--u) * 10); display: grid; gap: calc(var(--u) * 20); }
 .keysplate .row { display: flex; justify-content: space-evenly; align-items: center; min-height: calc(var(--u) * 58); }
-.keysplate .key-tr { width: calc(var(--u) * 96); } .keysplate .key-pad { width: calc(var(--u) * 84); height: calc(var(--u) * 66); }
-.keysplate p { text-align: center; color: #26282b; text-shadow: 0 1px 0 #ffffff40; font-size: calc(var(--u) * 11); }
+.keysplate .key-tr { width: calc(var(--u) * 96); } .keysplate .key-pad { width: calc(var(--u) * 74); height: calc(var(--u) * 60); } .keysplate .key-pad b { font-size: calc(var(--u) * 11); }
+.solos .key-s { width: calc(var(--u) * 74); height: calc(var(--u) * 55.5); } .solos .key-s img { inset: calc(var(--u) * -25.9); width: calc(100% + var(--u) * 51.8); height: calc(100% + var(--u) * 51.8); }
+.solos b { font: 900 calc(var(--u) * 10.5) / 1 var(--label); font-stretch: 110%; }
+.keysplate p { text-align: center; color: #ebe8e0; text-shadow: 0 -1px 0 #000a; font-size: max(10px, calc(var(--u) * 11)); }
 .pocket .caption { max-width: 92%; } .pocket .credit { display: none; }
 @media (orientation: landscape) {
   .pocket { --u: min(calc(100vw / 860), calc(100dvh / 400)); }

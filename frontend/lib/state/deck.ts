@@ -9,12 +9,12 @@ import { toPcm } from "../audio/protocol.ts";
 import type { BarLevels } from "../engine/events.ts";
 import { barTime, nearestBar } from "../engine/metre.ts";
 import { SAMPLE_RATE, STEMS, type Analysis, type Relief, type SongEvent, type Stem } from "../engine/types.ts";
-import type { Device, FromWorker, ToWorker } from "../work/protocol.ts";
+import type { Device, FromWorker, ToListener, ToSplitter } from "../work/protocol.ts";
 import { correct, type Corrections } from "../engine/corrections.ts";
 import { CloudSplitter, MAX_BYTES as CLOUD_BYTES } from "../cloud/client.ts";
 import { decodeShare } from "../export/shareLink.ts";
 import { flatRelief, mirror, startAccount, unmirror } from "./account.ts";
-import { DEMOS, loadDemo, type Demo } from "./demos.ts";
+import { DEMOS, loadAnalysis, loadLayers, type Demo } from "./demos.ts";
 import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 import { readTags } from "./tags.ts";
@@ -113,7 +113,7 @@ export const audible = (strips: Record<Stem, Strip>, s: Stem) => {
   return !strips[s].mute && (!anySolo || strips[s].solo) && strips[s].level > 0.005;
 };
 
-const MODEL_BASE = process.env.NEXT_PUBLIC_MODEL_BASE ?? "/models";
+const MODELS = () => new URL(process.env.NEXT_PUBLIC_MODEL_BASE ?? "/models", location.href).href;
 /** ?gpu=off tries the path of a device without WebGPU. */
 const GPU_OFF = () => new URLSearchParams(location.search).get("gpu") === "off";
 async function hasGpu(): Promise<boolean> {
@@ -128,7 +128,10 @@ const MAX_SECONDS = 600, MAX_BYTES = 250 * 1024 * 1024;
 class Controls {
   private _player: Player | null = null;
   private _clicks: Clicks | null = null;
-  private worker: Worker | null = null;
+  private splitter: Worker | null = null;
+  private listener: Worker | null = null;
+  /** bytes on their way to each worker, so one honest total is shown */
+  private incoming = { split: [0, 0], listen: [0, 0] };
   private job = 0;
   private loading: AbortController | null = null;
   private noticeTimer = 0;
@@ -172,9 +175,12 @@ class Controls {
 
   private reset(): AbortSignal {
     this.loading?.abort();
-    this.worker?.postMessage({ type: "cancel" } satisfies ToWorker);
+    this.splitter?.postMessage({ type: "cancel" } satisfies ToSplitter);
+    this.listener?.postMessage({ type: "cancel" } satisfies ToListener);
+    this.incoming = { split: [0, 0], listen: [0, 0] };
     this.job++;
     this.loading = new AbortController();
+    this.silent = false;
     this.player.play(false);
     deck.set({ playing: false, phase: "loading", base: null, corrections: {}, analysis: null, levels: null, relief: null, total: 0, work: null, splitUpTo: 0, loop: null, cue: 0, fly: false, strips: freshStrips(), notice: null, ask: null });
     return this.loading.signal;
@@ -184,23 +190,35 @@ class Controls {
     const demo = DEMOS.find((d) => d.id === id);
     if (!demo) return;
     const signal = this.reset();
-    deck.set({ song: { id: demo.id, title: demo.title, artist: demo.artist, source: "demo", demo, duration: 0 }, work: { text: "Loading", progress: 0, eta: null, device: null } });
+    deck.set({ song: { id: demo.id, title: demo.title, artist: demo.artist, source: "demo", demo, duration: 0 }, work: { text: "Loading", progress: null, eta: null, device: null } });
     try {
-      const { analysis, levels, stems } = await loadDemo(demo, this.player.ctx, (p) => deck.set((s) => ({ work: s.work && { ...s.work, progress: p } })), signal);
+      const { analysis, levels } = await loadAnalysis(demo, signal), kept = (await getSong(demo.id).catch(() => undefined))?.corrections ?? {};
       if (signal.aborted) return;
-      const frames = Math.max(...STEMS.map((s) => stems[s][0].length));
-      this.player.load(frames);
-      STEMS.forEach((s, k) => this.player.audio(k, 0, stems[s]));
+      this.player.load(Math.round(analysis.duration * SAMPLE_RATE));
       // before the split all four sound together, which is the song itself
       this.applyMix(5);
-      deck.set((s) => ({ song: { ...s.song!, duration: analysis.duration }, total: analysis.duration, splitUpTo: analysis.duration, phase: "solid", work: null, cue: 0 }));
-      this.settle({ analysis, levels }, (await getSong(demo.id).catch(() => undefined))?.corrections ?? {});
+      this.early = false;
+      this.silent = true;
+      deck.set((s) => ({ song: { ...s.song!, duration: analysis.duration }, total: analysis.duration, splitUpTo: analysis.duration, phase: "solid", work: { text: "Loading the sound", progress: 0, eta: null, device: null }, cue: 0 }));
+      this.settle({ analysis, levels }, kept);
+      await loadLayers(demo, this.player.ctx, (s, pcm, done) => {
+        this.player.audio(STEMS.indexOf(s), 0, pcm);
+        deck.set((d) => ({ work: d.work && { ...d.work, progress: done } }));
+      }, signal);
+      if (signal.aborted) return;
+      this.silent = false;
+      deck.set({ work: null });
+      if (this.early) this.toggle();
     } catch (e) {
       if (signal.aborted) return;
-      deck.set({ phase: "empty", work: null });
+      this.silent = false;
+      deck.set({ phase: "empty", song: null, work: null });
       this.notice(`The demo did not load. ${(e as Error).message}`);
     }
   }
+  /** the picture is there and the sound is still coming; `early` remembers that play was pressed meanwhile */
+  private silent = false;
+  private early = false;
 
   async openFile(file: File) {
     if (!/^(audio|video)\//.test(file.type) && !/\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff|webm|mp4)$/i.test(file.name)) return this.notice(`${file.name} is not an audio file.`);
@@ -240,8 +258,8 @@ class Controls {
     deck.set((s) => ({ song: { ...s.song!, id, duration: buffer.duration }, total: buffer.duration, phase: "solid", work: { text: "Loading the splitter", progress: null, eta: null, device: null } }));
     const here = () => {
       deck.set({ ask: null });
-      this.worker ??= this.startWorker();
-      this.worker.postMessage({ type: "split", job, left, right, modelBase: new URL(MODEL_BASE, location.href).href } satisfies ToWorker, [left.buffer, right.buffer]);
+      this.tellSplitter({ type: "split", job, left, right, modelBase: MODELS() }, [left.buffer, right.buffer]);
+      this.tellListener({ type: "ready", job, modelBase: MODELS() });
     };
     if (await hasGpu()) return here();
     // Without WebGPU this device needs minutes. The cloud is quicker, but it means an upload, so the person decides.
@@ -268,8 +286,9 @@ class Controls {
         signal,
         onProgress: (p) => work({ upload: "Uploading", waiting: "Waiting for a machine", splitting: "Splitting in the cloud", download: "Fetching the layers" }[p.step], "done" in p ? p.done : null),
       });
+      work("Reading the layers");
       const mono = {} as Record<Stem, Float32Array>;
-      for (const [k, s] of STEMS.entries()) {
+      await Promise.all(STEMS.map(async (s, k) => {
         const b = await this.player.ctx.decodeAudioData(await stems[s].arrayBuffer());
         if (signal.aborted) return;
         // the service turns all layers down together when one would clip; undo that, and trim to the song
@@ -281,9 +300,9 @@ class Controls {
         const l = fit(0), r = fit(1);
         this.player.audio(k, 0, [toPcm(l), toPcm(r)]);
         mono[s] = l.map((v, i) => (v + r[i]) / 2);
-      }
-      this.worker ??= this.startWorker();
-      this.worker.postMessage({ type: "analyse", job, stems: mono, modelBase: new URL(MODEL_BASE, location.href).href } satisfies ToWorker, STEMS.map((s) => mono[s].buffer));
+      }));
+      if (signal.aborted) return;
+      this.tellListener({ type: "analyse", job, stems: mono, relief: true, modelBase: MODELS() }, STEMS.map((s) => mono[s].buffer));
     } catch (e) {
       if (signal.aborted) return;
       deck.set({ work: null, ask: { text: (e as Error).message, keys: [{ name: "SPLIT HERE", go: here }] } });
@@ -306,7 +325,6 @@ class Controls {
       const [l, r] = await this.player.read(k, 0, frames);
       stems[s] = l.map((v, i) => (v + r[i]) / 2);
     }
-    this.worker ??= this.startWorker();
     const raw = await new Promise<Float32Array>((ok, no) => {
       this.onDna = (m) => {
         if (m.type === "download") return onProgress(`Fetching the listening model, once · ${Math.round(m.loaded / 1e6)}${m.total ? ` of ${Math.round(m.total / 1e6)}` : ""} MB`, m.total ? m.loaded / m.total : null);
@@ -314,20 +332,27 @@ class Controls {
         if (m.raw) return ok(m.raw);
         onProgress("Listening to each layer", m.of ? m.done / m.of : null);
       };
-      this.worker!.postMessage({ type: "dna", job: DNA_JOB, stems, modelBase: new URL(MODEL_BASE, location.href).href } satisfies ToWorker, STEMS.map((s) => stems[s].buffer));
+      this.tellListener({ type: "dna", job: DNA_JOB, stems, modelBase: MODELS() }, STEMS.map((s) => stems[s].buffer));
     }).finally(() => (this.onDna = null));
     void updateSong(song.id, { dna: Array.from(raw) }).catch(() => {});
     return raw;
   }
   private onDna: ((m: Extract<FromWorker, { type: "dna" | "download" }>) => void) | null = null;
 
-  private startWorker() {
-    const w = new Worker(new URL("../work/engine.worker.ts", import.meta.url), { type: "module", ...(GPU_OFF() ? { name: "no-gpu" } : {}) });
+  private tellSplitter(m: ToSplitter, transfer: Transferable[] = []) {
+    this.splitter ??= this.employ(new Worker(new URL("../work/split.worker.ts", import.meta.url), { type: "module", ...(GPU_OFF() ? { name: "no-gpu" } : {}) }), () => (this.splitter = null));
+    this.splitter.postMessage(m, transfer);
+  }
+  private tellListener(m: ToListener, transfer: Transferable[] = []) {
+    this.listener ??= this.employ(new Worker(new URL("../work/listen.worker.ts", import.meta.url), { type: "module" }), () => (this.listener = null));
+    this.listener.postMessage(m, transfer);
+  }
+  private employ(w: Worker, gone: () => void) {
     w.onmessage = (e: MessageEvent<FromWorker>) => this.receive(e.data);
     w.onerror = (e) => {
       deck.set({ work: null });
       this.notice(`The splitter stopped. ${e.message ?? ""}`);
-      this.worker = null;
+      gone();
     };
     return w;
   }
@@ -344,7 +369,16 @@ class Controls {
         work({ device: m.device });
         break;
       case "download":
-        work({ text: `Fetching the splitter, once · ${Math.round(m.loaded / 1e6)}${m.total ? ` of ${Math.round(m.total / 1e6)}` : ""} MB`, progress: m.total ? m.loaded / m.total : null });
+        this.incoming[m.from] = [m.loaded, m.total];
+        if (deck.get().work?.text !== "Splitting") {
+          const { split, listen } = this.incoming, loaded = split[0] + listen[0], total = split[1] + listen[1], known = !!split[1] && loaded < total;
+          work({ text: `Fetching the splitter, once · ${Math.round(loaded / 1e6)}${known ? ` of ${Math.round(total / 1e6)}` : ""} MB`, progress: known ? loaded / total : null });
+          if (loaded >= total && total) work({ text: "Setting up the splitter for this device", progress: null });
+        }
+        break;
+      case "layers":
+        work({ text: "Listening for beats and sections", progress: null, eta: null });
+        this.tellListener({ type: "analyse", job: m.job, stems: m.stems, relief: false, modelBase: MODELS() }, STEMS.map((s) => m.stems[s].buffer));
         break;
       case "stage":
         work({ text: m.text, progress: null, eta: null });
@@ -503,6 +537,11 @@ class Controls {
     const s = deck.get();
     if (!s.song || !s.song.duration) return;
     if (s.song.source === "link") return this.notice("A shared link carries the analysis, not the sound.");
+    if (this.silent) {
+      this.early = !this.early;
+      this.player.wake();
+      return deck.set((d) => ({ work: d.work && { ...d.work, text: this.early ? "Plays as soon as the sound is in" : "Loading the sound" } }));
+    }
     const on = !s.playing;
     if (on && this.position >= s.total - 0.05) this.player.seek(0);
     this.player.play(on);

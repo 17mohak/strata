@@ -39,7 +39,7 @@ export function Pocket() {
             </Key>
           </div>
           <div className="row solos" role="group" aria-label="Solo a layer">
-            {LAYERS.map((s) => <Key key={s} size="pad" tone={s} lit={strips[s].solo} disabled={!open} aria-pressed={strips[s].solo} aria-label={`Solo ${s}`} onClick={() => controls.solo(s)}><b>{s.toUpperCase()}</b></Key>)}
+            {LAYERS.map((s) => <Key key={s} size="s" tone={s} lit={strips[s].solo} disabled={!open} aria-pressed={strips[s].solo} aria-label={`Solo ${s}`} onClick={() => controls.solo(s)}><b>{s.toUpperCase()}</b></Key>)}
           </div>
           <div className="row" role="group" aria-label="Jump to a moment">
             {jumps.map((e) => {

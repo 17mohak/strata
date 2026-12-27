@@ -37,17 +37,21 @@ def length_of(x, dim):
 
 
 def windows(T, dilation):
-    """First key index of each query's window, and its offset into the position-bias table."""
+    """Key indices of every query's window and their places in the position-bias table, both flattened from [T, K]."""
     i = torch.arange(T)
-    pooled = torch.div(i, dilation, rounding_mode="floor")
+    pooled = torch.div(i, dilation, rounding_mode="trunc")  # nothing is negative here, and "floor" costs seven nodes each time
     phase = i - pooled * dilation
     # how many same-phase positions exist for this query
-    n = torch.div(T - 1 - phase, dilation, rounding_mode="floor") + 1
+    n = torch.div(T - 1 - phase, dilation, rounding_mode="trunc") + 1
     first = torch.minimum(torch.clamp(pooled - K // 2, min=0), n - K)
-    return first * dilation + phase, first - pooled + K - 1
+    j = torch.arange(K)[None]
+    return ((first * dilation + phase)[:, None] + j * dilation).reshape(-1), ((first - pooled + K - 1)[:, None] + j).reshape(-1)
 
 
 class Attention(nn.Module):
+    """All K keys of a window are gathered in one step. Written out one by one, as before, the graph had 4,300 nodes and a
+    browser needed 20 to 40 seconds to open it."""
+
     def __init__(self, dilation, two_d):
         super().__init__()
         self.dilation, self.two_d = dilation, two_d
@@ -57,42 +61,32 @@ class Attention(nn.Module):
         self.self.query, self.self.key, self.self.value = (nn.Linear(DIM, DIM) for _ in range(3))
         self.output = nn.Module()
         self.output.dense = nn.Linear(DIM, DIM)
+        if two_d:
+            rows = torch.arange(5)[None, :] - torch.arange(5)[:, None] + K - 1  # [query row, key row]
+            self.register_buffer("rows", rows, persistent=False)
 
-    def forward(self, x):
-        out = self.forward_2d(x) if self.two_d else self.forward_1d(x)
-        return self.output.dense(out)
+    def forward(self, x, at=None):
+        return self.output.dense(self.forward_2d(x, at) if self.two_d else self.forward_1d(x))
 
-    def forward_1d(self, x):  # [N, T, C]
-        N = x.shape[0]
-        split = lambda t: t.view(N, -1, HEADS, HD).permute(0, 2, 1, 3)
-        q, k, v = split(self.self.query(x)) / HD**0.5, split(self.self.key(x)), split(self.self.value(x))
-        start, bias = windows(length_of(x, 1), self.dilation)
-        idx = [start + j * self.dilation for j in range(K)]
-        scores = torch.stack(
-            [(q * k.index_select(2, idx[j])).sum(-1) + self.self.rpb.index_select(1, bias + j)[None] for j in range(K)], -1
-        )
-        p = scores.softmax(-1)
-        ctx = sum(p[..., j : j + 1] * v.index_select(2, idx[j]) for j in range(K))
-        return ctx.permute(0, 2, 1, 3).reshape(N, -1, DIM)
+    def forward_1d(self, x):  # [4, T, C]
+        idx, bias = windows(length_of(x, 1), self.dilation)
+        q = (self.self.query(x) / HD**0.5).view(4, -1, 1, HEADS, HD)
+        k = self.self.key(x).index_select(1, idx).view(4, -1, K, HEADS, HD)
+        v = self.self.value(x).index_select(1, idx).view(4, -1, K, HEADS, HD)
+        table = self.self.rpb.T.index_select(0, bias).view(1, -1, K, HEADS)
+        p = ((q * k).sum(-1) + table).softmax(2)
+        return (p[..., None] * v).sum(2).view(4, -1, DIM)
 
-    def forward_2d(self, x):  # [1, 4, T, C]; the 4 stems are zero-padded to 5 rows, so every row sees all rows
+    def forward_2d(self, x, at):  # [1, 4, T, C]; the 4 stems are zero-padded to 5 rows, so every row sees all rows
+        idx, bias = at
         x = F.pad(x, (0, 0, 0, 0, 0, 1))
         split = lambda t: t.view(5, -1, HEADS, HD).permute(2, 1, 0, 3)  # [h, T, 5, d]
-        q, k, v = split(self.self.query(x)) / HD**0.5, split(self.self.key(x)), split(self.self.value(x))
-        start, bias = windows(length_of(x, 2), 1)
-        rows = torch.arange(5)[None, :] - torch.arange(5)[:, None] + K - 1  # [query row, key row]
-        table = self.self.rpb[:, rows]  # [h, 5, 5, 9]
-        scores = torch.cat(
-            [
-                q @ k.index_select(1, start + j).transpose(-1, -2)
-                + table.index_select(3, bias + j).permute(0, 3, 1, 2)
-                for j in range(K)
-            ],
-            -1,
-        )
-        p = scores.softmax(-1)
-        ctx = sum(p[..., 5 * j : 5 * j + 5] @ v.index_select(1, start + j) for j in range(K))
-        return ctx.permute(2, 1, 0, 3).reshape(1, 5, -1, DIM)[:, :4]
+        q = split(self.self.query(x)) / HD**0.5
+        k = split(self.self.key(x)).index_select(1, idx).reshape(HEADS, -1, 5 * K, HD)
+        v = split(self.self.value(x)).index_select(1, idx).reshape(HEADS, -1, 5 * K, HD)
+        table = self.self.rpb[:, self.rows].index_select(3, bias).view(HEADS, 5, 5, -1, K).permute(0, 3, 1, 4, 2).reshape(HEADS, -1, 5, 5 * K)
+        p = (q @ k.transpose(-1, -2) + table).softmax(-1)
+        return (p @ v).permute(2, 1, 0, 3).reshape(1, 5, -1, DIM)[:, :4]
 
 
 class Layer(nn.Module):
@@ -110,16 +104,16 @@ class Layer(nn.Module):
         self.intermediate.dense = nn.Linear(wide, wide * 4)
         self.output.dense = nn.Linear(wide * 4, DIM)
 
-    def forward(self, x):
+    def forward(self, x, at=None):
         shortcut = x
         h = self.layernorm_before(x)
         if self.two_d:
-            h = shortcut + self.attention(h)
+            h = shortcut + self.attention(h, at)
             shortcut = h
         else:
             T = length_of(h, 1)
             short = torch.clamp(self.window - T, min=0)  # clips shorter than the window get zeros
-            h = torch.cat([h, torch.zeros(1, 1, 1).expand(h.shape[0], short, DIM)], 1)
+            h = torch.cat([h, torch.zeros(4, 1, DIM).index_select(1, torch.zeros(short, dtype=torch.long))], 1)
             a = shortcut + self.attention(h)[:, :T]
             b = shortcut + self.attention2(h)[:, :T]
             h, shortcut = torch.cat([a, b], -1), (a + b) / 2
@@ -132,9 +126,9 @@ class Block(nn.Module):
         super().__init__()
         self.timelayer, self.instlayer = Layer(dilation, False), Layer(1, True)
 
-    def forward(self, x):  # [4, T, C]
+    def forward(self, x, at):  # [4, T, C]
         x = self.timelayer(x)
-        return self.instlayer(x[None])[0]
+        return self.instlayer(x[None], at)[0]
 
 
 class Embeddings(nn.Module):
@@ -170,8 +164,9 @@ class AllInOne(nn.Module):
 
     def forward(self, spec):
         x = self.embeddings(spec.permute(1, 0, 2, 3))
+        at = windows(length_of(x, 1), 1)  # the same for every layer that looks across the stems
         for layer in self.encoder.layers:
-            x = layer(x)
+            x = layer(x, at)
         x = self.norm(x).permute(1, 0, 2).reshape(-1, 4 * DIM)  # [T, 96]
         return (
             self.beat_classifier.classifier(x)[:, 0],

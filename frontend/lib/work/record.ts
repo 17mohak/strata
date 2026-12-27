@@ -1,8 +1,9 @@
 /** Records the split as it happens: the glass picture and the deck's own sound, for about ten seconds. */
 import { controls, deck } from "../state/deck.ts";
+import type { Overlay } from "../screen/overlay.ts";
 import type { Stage } from "../screen/stage.ts";
 
-let source: { stage: Stage; overlay: HTMLCanvasElement } | null = null;
+let source: { stage: Stage; overlay: Overlay; text: HTMLCanvasElement } | null = null;
 export const setRecordSource = (s: typeof source) => (source = s);
 
 const TYPES = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
@@ -12,7 +13,7 @@ export async function recordSplit(onProgress: (seconds: number) => void): Promis
   if (!source || !a || !song) throw new Error("There is nothing on the screen to record.");
   const type = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
   if (!type) throw new Error("This browser cannot record video.");
-  const { stage, overlay } = source;
+  const { stage, overlay, text } = source;
   const W = 1920, H = 1080, canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = canvas.getContext("2d")!;
   const label = getComputedStyle(document.documentElement).getPropertyValue("--label"), mono = getComputedStyle(document.documentElement).getPropertyValue("--mono");
   const bar = (60 * a.grid.beatsPerBar) / a.grid.bpm;
@@ -20,16 +21,14 @@ export async function recordSplit(onProgress: (seconds: number) => void): Promis
   const at = "time" in drop ? drop.time : drop.start;
   const from = Math.max(0, at - 2 * bar), length = Math.min(12, at - from + Math.max(6, 3 * bar));
 
+  stage.shoot([W, H]);
+  overlay.film = { w: W, h: H, text: 1.9 };
   controls.toSolid();
   controls.player.seek(from);
   await new Promise((r) => setTimeout(r, 700)); // let the camera settle on the closed block
   const paint = () => {
-    const src = stage.renderer.domElement, k = Math.max(W / src.width, (H * 0.86) / src.height);
-    g.fillStyle = "#030404";
-    g.fillRect(0, 0, W, H);
-    const w = src.width * k, h = src.height * k;
-    g.drawImage(src, (W - w) / 2, (H - h) / 2, w, h);
-    g.drawImage(overlay, (W - w) / 2, (H - h) / 2, w, h);
+    g.drawImage(stage.renderer.domElement, 0, 0, W, H);
+    g.drawImage(text, 0, 0, W, H);
     g.fillStyle = "#f3efe5";
     g.font = `900 44px ${label}`;
     g.fontStretch = "expanded";
@@ -67,6 +66,8 @@ export async function recordSplit(onProgress: (seconds: number) => void): Promis
   } finally {
     rec.stop();
     off();
+    stage.shoot(null);
+    overlay.film = null;
     audio.stop();
     if (deck.get().playing) controls.toggle();
   }

@@ -109,6 +109,7 @@ export class Stage {
 
   constructor(host: HTMLElement, canvas: HTMLCanvasElement) {
     this.host = host;
+    this.crackCount = deck.get().cracks; // a stage that opens late has not missed a crack
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)");
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", alpha: false });
     this.renderer.setClearColor(0x030404, 1);
@@ -122,7 +123,7 @@ export class Stage {
       uBands: { value: this.tex.bands }, uBandsLow: { value: this.tex.bandsLow }, uLevel: { value: this.tex.level }, uMarks: { value: this.tex.marks },
       uDur: { value: 1 }, uT0: { value: 0 }, uT1: { value: 1 }, uPlay: { value: 0 }, uFine: { value: 0 }, uSolid: { value: 1 }, uTime: { value: 0 }, uSplit: { value: 0 },
       uGain: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() },
-      uFrom: { value: 0 }, uTo: { value: 1 }, uSlide: { value: 0 }, uGuest: { value: 0 }, uTotal: { value: 1 }, uClash: { value: clashTexture([], 1) }, uBoth: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uFrom: { value: 0 }, uTo: { value: 1 }, uSlide: { value: 0 }, uGuest: { value: 0 }, uFog: { value: 1 }, uTotal: { value: 1 }, uClash: { value: clashTexture([], 1) }, uBoth: { value: new THREE.Vector4(0, 0, 0, 0) },
       uRock: { value: rock }, uLen: { value: LEN }, uDepth: { value: DEPTH }, uThick: { value: THICK }, uCrack: { value: 0 }, uShake: { value: 0 },
     };
     this.shared2 = {
@@ -203,10 +204,19 @@ export class Stage {
     Object.assign(this.orbit, { yaw: 0, pitch: 0, dist: 1, vy: 0, vp: 0 });
   }
 
+  private size = { w: 2, h: 2 };
+  private film: [number, number] | null = null;
+  /** Draw at a fixed size for recording, with the camera framed for it. null goes back to the glass. */
+  shoot(size: [number, number] | null) {
+    this.film = size;
+    this.resize();
+  }
+
   private resize() {
-    const w = Math.max(2, this.host.clientWidth), h = Math.max(2, this.host.clientHeight);
+    const [w, h] = this.film ?? [Math.max(2, this.host.clientWidth), Math.max(2, this.host.clientHeight)];
+    this.size = { w, h };
     // The screen is wide; past 2.2 megapixels extra sharpness costs frames and shows nothing.
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2.2e6 / (w * h)));
+    const ratio = this.film ? 1 : Math.min(devicePixelRatio, 2, Math.sqrt(2.2e6 / (w * h)));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(ratio);
@@ -282,6 +292,8 @@ export class Stage {
 
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
+    // The splitter shares the graphics chip with this picture. While it works, a calm picture leaves it most of the chip.
+    if (deck.get().work?.device?.kind === "gpu" && now - this.last < 1000 / 24) return;
     const begun = performance.now();
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
     if (now - this.last > 1) this.fps += (1000 / (now - this.last) - this.fps) * 0.05;
@@ -411,9 +423,12 @@ export class Stage {
     o.yaw = Math.max(-1.35, Math.min(1.35, o.yaw));
     const drift = k.calm ? 0 : Math.sin(this.time * 0.13) * 0.045;
     // Fit the block to the width of the screen whatever its shape
-    const fit = Math.max(1, 3.7 / this.camera.aspect);
+    const wide = Math.max(1, 3.7 / this.camera.aspect), tall = this.film ? 0.35 : 1 - THREE.MathUtils.smoothstep(this.camera.aspect, 0.9, 1.9);
+    // on an upright screen the block turns to run into the distance, which keeps it large
+    const fit = this.film ? 1.5 : wide + (1.62 - wide) * tall;
+    this.shared.uFog.value = 1 / (1 + (fit - 1) * (1 - k.fly));
     // overview: three-quarter, further round and higher once the layers are apart
-    const yaw = -0.13 - 0.25 * k.open + drift + o.yaw, pitch = 0.17 + 0.25 * k.open + drift * 0.3 + o.pitch;
+    const yaw = -0.13 - 0.25 * k.open - 0.62 * tall + drift + o.yaw, pitch = 0.17 + 0.25 * k.open + 0.08 * tall + drift * 0.3 + o.pitch;
     const dist = (27.5 + 5.5 * k.open + 6.5 * k.stacked) * o.dist * fit;
     const over = [Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
     // flight: low beside the top layer, looking along it. The road vanishes right of centre, so the
@@ -449,7 +464,7 @@ export class Stage {
     const near = this.point.distanceTo(this.camera.position);
     this.point.project(this.camera);
     if (this.point.z > 1 || Math.abs(this.point.x) > 1.15 || Math.abs(this.point.y) > 1.2) return null;
-    return { x: ((this.point.x + 1) / 2) * this.host.clientWidth, y: ((1 - this.point.y) / 2) * this.host.clientHeight, near };
+    return { x: ((this.point.x + 1) / 2) * this.size.w, y: ((1 - this.point.y) / 2) * this.size.h, near };
   }
 }
 

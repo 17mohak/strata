@@ -19,6 +19,8 @@ export class Overlay {
   private g: CanvasRenderingContext2D;
   drag: Drag | null = null;
   hover: number | null = null;
+  /** fixed size while recording, and how much larger its text is drawn */
+  film: { w: number; h: number; text: number } | null = null;
   private readonly canvas: HTMLCanvasElement;
   private readonly font: string;
 
@@ -30,7 +32,7 @@ export class Overlay {
 
   private text(s: string, x: number, y: number, colour: string, size = 10, weight = 700, align: CanvasTextAlign = "left") {
     const { g } = this;
-    g.font = `${weight} ${size}px ${this.font}`;
+    g.font = `${weight} ${size * (this.film?.text ?? 1)}px ${this.font}`;
     g.textAlign = align;
     g.fillStyle = "rgba(0,0,0,.75)";
     g.fillText(s, x + 1, y + 1);
@@ -39,7 +41,7 @@ export class Overlay {
   }
 
   draw(v: View) {
-    const { canvas, g } = this, r = Math.min(2, devicePixelRatio), w = canvas.clientWidth, h = canvas.clientHeight;
+    const { canvas, g, film } = this, r = film ? 1 : Math.min(2, devicePixelRatio), w = film?.w ?? canvas.clientWidth, h = film?.h ?? canvas.clientHeight;
     if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) {
       canvas.width = Math.round(w * r);
       canvas.height = Math.round(h * r);
@@ -229,7 +231,7 @@ export class Overlay {
       if (p.y < 12 || p.y > h - 8 || p.x > w - 10) continue;
       g.globalAlpha = alpha * (n.e ? 1 : 0.72);
       this.text(n.text, p.x, p.y, n.e ? AMBER : "#cfc9bd", size);
-      lastX = p.x + n.text.length * size * 0.62 + 8;
+      lastX = p.x + n.text.length * size * (this.film?.text ?? 1) * 0.62 + 8;
     }
     g.globalAlpha = alpha;
     if (v.fly > 0.4) this.ahead(v, s, w, alpha * (v.fly - 0.4) / 0.6);

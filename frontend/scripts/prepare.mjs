@@ -28,9 +28,11 @@ for (const f of fs.readdirSync(dist).filter((f) => /^ort-wasm-simd-threaded\.(as
   if (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(path.join(dist, f)).size) fs.copyFileSync(path.join(dist, f), to);
 }
 
+fs.writeFileSync(at("public/ort/hello.mjs"), "postMessage(1);\n"); // see helpers() in lib/work/models.ts
+
 const models = path.join(root, "../engine/work/models");
 fs.mkdirSync(at("public/models"), { recursive: true });
-for (const f of ["htdemucs_fp16.onnx", "structure1.onnx", "chords.onnx", "clap_q8.onnx"]) {
+for (const f of ["htdemucs_fp16.onnx", "structure1.ort", "chords.ort", "clap_q8.ort"]) {
   const from = path.join(models, f), to = at("public/models", f);
   if (fs.existsSync(from) && (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(from).size)) fs.copyFileSync(from, to);
   if (!fs.existsSync(to)) console.warn(`missing model ${f}: run engine/export, or set NEXT_PUBLIC_MODEL_BASE to where the models are hosted`);

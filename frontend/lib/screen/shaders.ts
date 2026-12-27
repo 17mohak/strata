@@ -89,7 +89,7 @@ ${common}
 uniform vec4 uMask;
 uniform vec3 uColour;
 uniform sampler2D uRock;
-uniform float uIndex, uCrack, uThick, uLen, uFrom, uTo, uGuest;
+uniform float uIndex, uCrack, uThick, uLen, uFrom, uTo, uGuest, uFog;
 varying vec3 vNormal2, vWorld;
 varying float vT, vV, vH, vKind, vLoud;
 
@@ -158,7 +158,7 @@ void main() {
     float hot = line * reach * uCrack;
     col += vec3(1., .52, .14) * hot * 3.2 + vec3(1.) * pow(hot, 3.) * 2.;
   }
-  float dist = length(cameraPosition - vWorld);
+  float dist = length(cameraPosition - vWorld) * uFog;   // measured in framings, so a tall screen is not a foggy one
   col = mix(vec3(.004, .0045, .005), col, exp(-pow(dist * mix(.012, .034, uFine), 2.)));
   gl_FragColor = vec4(col, 1.);
 }`;

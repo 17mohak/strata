@@ -21,6 +21,7 @@ An NVIDIA card is optional. With one, a second environment `.venv-cuda` with CUD
 git clone --depth 1 https://github.com/jayg996/BTC-ISMIR19 work/btc
 .venv/Scripts/python export/chords.py work/btc                              # chords.onnx
 curl -L -o work/models/clap_q8.onnx https://huggingface.co/Xenova/clap-htsat-unfused/resolve/main/onnx/audio_model_quantized.onnx
+.venv/Scripts/python export/pack.py                                         # the three small ones as .ort, which open far faster
 ```
 
 `npm run dev` and `npm run build` in `frontend` copy them to `public/models`. To host them elsewhere set `NEXT_PUBLIC_MODEL_BASE`.

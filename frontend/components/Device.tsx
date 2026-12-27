@@ -75,9 +75,9 @@ export function Device() {
             {LAYERS.slice(0, 2).map((s, i) => <Strip key={s} stem={s} index={i + 1} />)}
             <div className="middle">
               <Key size="split" tone="lit" lit={canSplit} className={canSplit ? "calling" : ""} disabled={!(canSplit || phase === "open")} onClick={() => (open ? controls.close() : controls.crack())} title={open ? "Close the layers (X)" : "Split the song into its layers (X)"} aria-label={open ? "Close the layers" : "Split the song into its layers"}>
-                {work && phase === "solid" ? <b className="busy">{work.progress !== null ? `${Math.round(work.progress * 100)}%` : "WAIT"}</b> : open ? "CLOSE" : "SPLIT"}
+                {work && phase === "solid" && !ready ? <b className="busy">{work.progress !== null ? `${Math.round(work.progress * 100)}%` : "WAIT"}</b> : open ? "CLOSE" : "SPLIT"}
               </Key>
-              <Toggle on={view === "section"} onChange={(v) => deck.set({ view: v ? "section" : "deck" })} left="DECK" right="SECTION" label="Main screen" />
+              <Toggle on={view === "section"} onChange={(v) => deck.set({ view: v ? "section" : "deck", ...(v ? { fly: false } : {}) })} left="DECK" right="SECTION" label="Main screen" />
               <div className="slides">
                 <Slide on={fly} onChange={(v) => deck.set({ fly: v, ...(v ? { view: "deck" } : {}) })}>FLY</Slide>
                 <Slide on={why} onChange={(v) => deck.set({ why: v })}>WHY IT HITS</Slide>
