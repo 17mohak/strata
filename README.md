@@ -26,7 +26,8 @@ npm run dev          # http://localhost:3000
 ```
 
 The demo songs work right away. Splitting your own song needs four model files, 160 MB in all, in `frontend/public/models`.
-They are too large for this repository. `engine/README.md` says how to make them. Node 24, and a browser with WebGPU for
+They are too large for this repository. Download them from
+[Hugging Face](https://huggingface.co/m0hak/strata-models), or make them as `engine/README.md` says. Node 24, and a browser with WebGPU for
 speed (Chrome or Edge). Without WebGPU it splits on the processor, a few times slower. Without WebGL the picture is gone and
 everything else still works.
 

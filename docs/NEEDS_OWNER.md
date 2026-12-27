@@ -22,9 +22,7 @@ fine for a free portfolio piece and not for anything commercial. The other four 
 
 ## 3. Where the model files live
 
-Four files, 160 MB, are too large for GitHub's normal storage, and most free hosts limit file size to 25 or 100 MB. The largest is 108 MB.
-Hugging Face hosts files like these for free. Put them there and set `NEXT_PUBLIC_MODEL_BASE` to the folder's address. The host must
-allow cross-origin requests; Hugging Face does.
+Done on 28 December 2026: they are at https://huggingface.co/m0hak/strata-models, and the variable `NEXT_PUBLIC_MODEL_BASE` on Vercel points there.
 
 ## 4. Deploying
 
