@@ -11,8 +11,10 @@ is here. The one failure is in the test, see F3.
 
 - Drums: clean. The double hits of F1 did not stand out to them, so F1 can wait.
 - Voice: "needs some work". **F2 comes first.**
-- They also heard a saxophone in the voice of the last song. That is the splitter's mistake, not yours: the stretcher
-  plays only what is in the stem. How much of the rest is the stem and how much the stretching is still open.
+- They then heard the voice of the same songs without any stretching. 097037 and 131965 are near perfect there, so what
+  needs work in those two comes from the stretching. 064334 already sounds odd before it.
+- The passage of 093518 has no singing. The splitter took a saxophone for a voice. Its row counts as an instrument, not a
+  singer.
 
 Everything else below is measured, not heard.
 
