@@ -1,63 +1,43 @@
-# Strata: progress
+# Strata: where it stands
 
-Working branch: `rebuild/stem-deck`. Nothing has been pushed or deployed.
+@SUMMARY@
 
-> The plain-language summary goes here when the run is finished. Until then, this file is a working log.
+---
 
-## Where things stand
+# Working notes
 
-| Stage | State |
-|---|---|
-| 0. Prove it | Models, speeds, licences and preview terms settled. Hardware art rendered. Full-device still pending. |
-| 1. Engine | Separation done and verified. Analysis code written, not yet scored. |
-| 2 to 6 | Not started |
+Branch: `stem-deck`. Nothing pushed except `FEEDBACK.md` (branch `feedback`). Nothing deployed.
 
 ## Rebuild or evolve: rebuild
 
-The old backend runs hand-written rules on a server; the new product runs trained models in the visitor's
-browser. Almost nothing carries over except Next.js itself. The old code stays in git history on `main`.
+The old backend ran hand-written rules on a server; the new product runs trained models in the visitor's browser. Almost nothing carried
+over except Next.js itself. The old code is in the git history on `main`.
 
-**One engine, two homes.** All signal processing and decoding is TypeScript in `frontend/lib/engine`. The
-browser runs it, and so do the benchmarks, so the published numbers describe the code visitors get. Python is
-used only to export models, fetch datasets and compute scores.
+**One engine, two homes.** All signal processing and decoding is TypeScript in `frontend/lib/engine`. The browser runs it, and so do the
+benchmarks, so the published numbers describe the code visitors get.
 
-## Measured so far
+## Decisions, and why
 
-| What | Result |
+| Decision | Why |
 |---|---|
-| Separation in Chrome, Radeon 780M, fp16 WebGPU | 1.1 s per 7.8 s window (about 5x real time with 25% overlap) |
-| Separation in Chrome, CPU only (WASM, 16 threads) | 4.3 s per window (about 1.4x real time) |
-| Model download for separation | 108 MB |
-| TypeScript engine against original demucs | 83 to 90 dB on CPU, 35 to 47 dB on fp16 WebGPU |
-| STFT, structure filterbank against originals | 135 dB, 151 dB |
+| HTDemucs in the browser, 16-bit on WebGPU | 1.1 s per 7.8 s window on the Radeon 780M. WASM needs 4.3 s |
+| One All-In-One model instead of the ensemble of eight | 2.7 MB instead of 22. About 5 s of processor time for a four minute song. The ensemble was not scored, so what it would add is not known |
+| Own key model | Textbook key profiles got 39% of the GiantSteps clips right, the trained one 70% (cross-validated) |
+| Section cuts by dynamic programming over bars | F within a bar rose from 0.65 to 0.70 on songs it was not tuned on |
+| No separate voice model | Mel-Band RoFormer leaked less in numbers (5 and 18 dB on two songs without singing). The owner heard no clear gain on four songs |
+| Library from the Free Music Archive | Apple's terms allow previews only to promote its store |
+| CLAP per layer for matches | Its verdict on one layer can be shown as a reason. Apache licence, 34 MB |
+| The cloud asks first | The crate promises that nothing is uploaded |
+| Demos: Running Free first | The owner's choice. Pierlo came out: odd voice, and possibly a sample of the Chic song |
 
-Traps found, so nobody hits them twice:
-- onnxruntime-web 1.31 returns **wrong values for fp16 `ConvTranspose` on WebGPU**. Speed looked great and half of
-  every stem was garbage. Those 8 nodes run in fp32 (`engine/export/htdemucs.py`).
-- fp16 mean/std over the whole window overflows to NaN, so normalisation stays outside the model.
-- DirectML returns garbage for this model on the 780M. Do not use it.
-- Two GPU jobs at once exhaust the 16 GB of RAM.
-- The laptop also has an RTX 4060 (the brief says it does not). It was held at 10 W of 90 W during this run.
+## Traps, so nobody hits them twice
 
-## Licences
-
-| Piece | Code | Weights |
-|---|---|---|
-| HTDemucs (separation) | MIT | Released by Meta for personal and research use. Fine for a portfolio piece, not for selling. |
-| All-In-One (beats, sections) | MIT | MIT |
-| BTC (chords) | MIT | In the MIT repository |
-| Archivo, JetBrains Mono | OFL | |
-| Hardware art, textures, sounds | Made here (`art/`) | |
-
-## Preview clips: not allowed, so not used
-
-Apple's iTunes Search API documentation allows previews "only to promote store content and not for entertainment
-purposes", beside a store badge. Analysing them to build a match library is neither. The library will use the
-Free Music Archive dataset, where every track carries its own Creative Commons licence.
-
-## Resume here
-
-1. `engine/work/` holds models, datasets and caches (git-ignored). Rebuild with `engine/export/*.py` and
-   `engine/datasets/fetch.py rwc giantsteps demos`.
-2. Another agent is writing exports, mixing logic, the cloud fallback and sync from `docs/DUET_PROMPT.md`. Its result
-   lands in `inbox/strata-duet.zip`. Review and test it before moving anything in. If it does not arrive, build those here.
+- onnxruntime-web 1.31 returns **wrong values for 16-bit `ConvTranspose` on WebGPU**. Those 8 nodes run in 32-bit (`engine/export/htdemucs.py`).
+- Mean and deviation over a whole window overflow in 16-bit, so normalisation stays outside the model.
+- DirectML returns garbage for this model on the 780M.
+- `public/worklets/deck.js` is a bundle of its own. An old one fails silently: songs were not saved to the crate for that reason. `npm run
+  dev` now rebuilds it on every change.
+- Levels per bar are in spectral units, up to about +50 dB. The demo files once stored them with a ceiling of 37.5, which made every bar
+  equally loud and the clash strengths wrong.
+- A Hugging Face dataset may number its genres by their place in a list, not by the original ids. The first library plan was 56% rock because of that.
+- The laptop holds the RTX 4060 at 10 W on USB-C power.

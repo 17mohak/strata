@@ -1,11 +1,11 @@
-"""Export HTDemucs (4 stems) to ONNX for onnxruntime-web / DirectML.
+"""Export HTDemucs (4 stems) to ONNX for onnxruntime-web.
 
 The STFT and inverse STFT need complex tensors, which ONNX cannot express well, so they
 stay outside the graph: the caller passes the packed spectrogram and gets back a packed
 spectrogram plus the time branch. The global mean/std normalisation also stays outside,
 because averaging 2.7 million values overflows half precision and turned the whole output
-into NaN on WebGPU. Both ends live in `strata_engine/separate.py` (Python)
-and `frontend/lib/engine/separate.ts` (browser).
+into NaN on WebGPU. Both ends live in
+`frontend/lib/engine/separate.ts`.
 
   in   mix  [1, 2, N]            N = 343980 (7.8 s at 44.1 kHz), zero mean, unit std
        spec [1, 4, 2048, 336]    (Lre, Lim, Rre, Rim), zero mean, unit std
