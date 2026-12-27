@@ -1,6 +1,53 @@
 # Strata: where it stands
 
-@SUMMARY@
+**All six stages are built and work together on this computer.** Nothing is deployed. Last full check: 28 December 2026.
+
+## Try it
+
+```
+cd C:\Users\MOHAK\strata\frontend
+npm run dev
+```
+
+Open http://localhost:3000. Press SPLIT, then play. Then drop one of your own songs on the deck. The drawer at the bottom has matches, your
+crate, a second song on top, corrections, exports and the account.
+
+## What works
+
+- **The deck.** Split, solo, mute, faders, loops on bar lines, jog wheel, jumps to every drop, vocal entry and section. 60 frames a second or
+  more. It fits every window from a small phone to an ultrawide screen. Phones get a pocket version with the demos.
+- **Your own songs.** A 2:23 song was split, analysed and open after 58 seconds, in a clean Chrome on this laptop's built-in graphics. It is
+  saved in the crate and opens again in under a second.
+- **A second song on top.** Bars lock, tempo follows, and two voices or bass lines at once glow red until you fade one out.
+- **Matches.** What mixes with the song, what sounds like it by layer, and a map. 1,355 openly licensed songs so far.
+- **Exports.** WAV, rekordbox, Premiere, Resolve, a link and a video of the split. rekordbox was tested in the real program.
+- **Without WebGPU** it splits on the processor, or asks before using the cloud. **Without 3D graphics** there is a plain view.
+
+## What is a stand-in, or not tested
+
+- **Accounts** work, but on a stand-in inside your browser. The app says so. Real sync needs a Supabase project.
+- **Cloud splitting** ran on this computer with the real splitter behind it. Never on Modal.
+- **Premiere and Resolve** imports: the files are made and valid, but were never opened in either program.
+- **A real phone.** Phone screens were simulated, never held in a hand. Firefox and Safari were not tried either.
+- **Two tabs or two devices** with one account.
+- **Your accuracy test** with 20 songs has not been done, so that gate is open.
+
+## How accurate it is
+
+| | |
+|---|---|
+| Beats and bar lines (99 songs) | 0.94 and 0.92 out of 1 |
+| Tempo within 1 BPM | 89% of those songs, 71% of 125 electronic clips. Nearly every miss is half or double time |
+| Section changes within one bar | 0.73 out of 1. Your pass mark is 0.75, so this is the weakest part |
+| Key exactly right (574 clips) | 70% |
+| Chords, major or minor | 77% of the time |
+
+You heard two limits yourself: a lone saxophone is taken for a voice, and a voice alone sounds rough when its tempo is changed.
+
+## What I need from you
+
+The list with steps is in [NEEDS_OWNER.md](NEEDS_OWNER.md). The three that matter most: your 20 songs, a home for the 160 MB of model files, and
+your word on deploying.
 
 ---
 
@@ -21,6 +68,9 @@ benchmarks, so the published numbers describe the code visitors get.
 | Decision | Why |
 |---|---|
 | HTDemucs in the browser, 16-bit on WebGPU | 1.1 s per 7.8 s window on the Radeon 780M. WASM needs 4.3 s |
+| Beat model exported again with its windows gathered in one step | It opened in 20 to 40 s in a browser. Now it takes about 3, with the same output to six decimals |
+| Two workers | The splitter starts at once while the listening models open |
+| The picture slows to 24 frames while a song is split | Both use the same graphics chip. Splitting got twice as fast |
 | One All-In-One model instead of the ensemble of eight | 2.7 MB instead of 22. About 5 s of processor time for a four minute song. The ensemble was not scored, so what it would add is not known |
 | Own key model | Textbook key profiles got 39% of the GiantSteps clips right, the trained one 70% (cross-validated) |
 | Section cuts by dynamic programming over bars | F within a bar rose from 0.65 to 0.70 on songs it was not tuned on |
@@ -40,4 +90,8 @@ benchmarks, so the published numbers describe the code visitors get.
 - Levels per bar are in spectral units, up to about +50 dB. The demo files once stored them with a ceiling of 37.5, which made every bar
   equally loud and the clash strengths wrong.
 - A Hugging Face dataset may number its genres by their place in a list, not by the original ids. The first library plan was 56% rock because of that.
+- The WebGPU build of the runtime handles one call at a time. A second call meanwhile, even for another model, can hang both.
+- Where a browser blocks nested workers the runtime waits for its threads for ever. The app asks first and then uses one thread.
+- A browser may accept a video format and record sound without a picture. The recorder checks the file before handing it over.
 - The laptop holds the RTX 4060 at 10 W on USB-C power.
+- Heavy jobs made this laptop unusable once. Run them through `engine/capped.ps1`.

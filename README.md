@@ -11,6 +11,10 @@ two fight.
 
 A ten second clip of the split, recorded by the app itself: [docs/media/split.mp4](docs/media/split.mp4)
 
+![A second song laid on top. Where two voices or two bass lines meet, the rock burns red](docs/media/collision.jpg)
+
+![The cross-section, for precise work](docs/media/section.jpg)
+
 ## Run it
 
 ```
@@ -20,7 +24,7 @@ npm run dev          # http://localhost:3000
 ```
 
 The demo songs work right away. Splitting your own song needs four model files, 160 MB in all, in `frontend/public/models`.
-They are too large for this repository: `engine/README.md` says how to make them. Node 24, and a browser with WebGPU for
+They are too large for this repository. `engine/README.md` says how to make them. Node 24, and a browser with WebGPU for
 speed (Chrome or Edge). Without WebGPU it splits on the processor, a few times slower. Without WebGL the picture is gone and
 everything else still works.
 
@@ -34,7 +38,7 @@ reached from the keyboard.
 | **Deck** | Jog wheel with weight, four channel strips with real meters, pads for every drop, vocal entry and section, loops on bar lines |
 | **Two views** | The layers in space, with a flythrough, and a flat cross-section for precise work. One clock, one loop, one mix |
 | **WHY IT HITS** | One plain line about a moment, filled from measurements. No measurement, no sentence |
-| **Match** | What mixes with this song, what sounds like it layer by layer, and a map. @LIBRARY@ songs plus your crate |
+| **Match** | What mixes with this song, what sounds like it layer by layer, and a map. 1,355 songs plus your crate |
 | **Stack** | A second song on top, bars locked together, tempo matched. Two voices or two bass lines at once glow red until you fade one out |
 | **Tune** | Correct the grid, key, sections and drops. Corrections go into every export |
 | **Export** | Stems as WAV, rekordbox XML, markers for Premiere and Resolve, a link, a video of the split |
@@ -54,7 +58,10 @@ song ─ HTDemucs (WebGPU) ─┬─ four stems ─ audio thread, one position c
                           └─ CLAP, per layer ─ matches
 ```
 
-- **Separation** runs in 7.8 s windows and streams: the song plays while it is being split.
+- **Separation** runs in 7.8 s windows and streams: the song plays while it is being split. A first visit in
+  Chrome on a laptop's built-in Radeon 780M: splitting begins 4 s after the file is dropped, and a song of 2:23 is split, analysed
+  and open after 58 s, with the picture at 60 frames a second. (Models served from the same computer. The download is 123 MB, once.)
+- **Two workers.** One splits, the other opens the listening models meanwhile and gets the layers without a copy.
 - **The grid** is found by a bar-pointer model over the network's output, then pulled onto the drum attacks.
 - **Sections** are cut where the network hears a change, weighed against the fact that music comes in fours and eights.
 - **Drops** are events in the separated layers: which ones came in, after how many bars away, how much louder.
@@ -95,7 +102,8 @@ When the key model says it is 90% sure or more, it is right 89% of the time. Bel
 **Engine against the original PyTorch models:** separation agrees to 83 to 90 dB on the processor and 35 to 50 dB in 16-bit on WebGPU.
 CLAP embeddings have a cosine of 1.0000, and 0.998 in the 8-bit version the browser loads.
 
-**Matches:** another song by the same artist is among the ten nearest for @ARTIST@ of songs. By chance it would be @CHANCE@.
+**Matches:** another song by the same artist is among the ten nearest for 49% of the 936 songs that have one. By chance
+it would be 2%, and with the songs shuffled it is 2%.
 
 ### Where it is weak
 
@@ -127,7 +135,12 @@ CLAP embeddings have a cosine of 1.0000, and 0.998 in the 8-bit version the brow
 
 Apple does not allow its previews to be analysed for a library like this, so popular songs are not in it.
 
-Demo songs, each split into stems: @DEMOS@
+Demo songs, from the Free Music Archive, each split into stems. Licences as shown on their pages on 27 December 2026:
+[Running Free](https://freemusicarchive.org/music/Michett_featuring_Kalipluche/single/Running_Free/) by Michett feat. Kalipluche, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+[New Mercedes](https://freemusicarchive.org/music/Luce/MUZM_SZN/New_Mercedes) by Luce Lutu,
+[Yojimbo](https://freemusicarchive.org/music/Quaro/EP_1573/Quaro_-_Yojimbo) by Quaro,
+[Stronger Living](https://freemusicarchive.org/music/CuzOH_Black_Feat_Wordsmith/FrostWire_Creative_Commons_Mixtape_Volume_4/05_Wordsmith_Stronger_Living_The_Backstage_EP_FROSTCLICK_FROSTWIRE_CREATIVE_COMMONS_MIXTAPE_VOL_4) by Wordsmith and
+[Feet on the Ground](https://freemusicarchive.org/music/To_Eris/Escape_1609/Feet_on_the_ground) by To Eris, all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Fonts: Archivo and JetBrains Mono, OFL. Textures, renders and sounds were made for this project.
 

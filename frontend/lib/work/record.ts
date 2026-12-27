@@ -91,7 +91,9 @@ async function take(type: string, onProgress: (seconds: number) => void): Promis
     g.fillText("STRATA", 64, 96);
     g.fillStyle = "#ff8a1f";
     g.font = `700 24px ${mono}`;
-    g.fillText([song.title, song.artist].filter(Boolean).join(", ") + (song.demo ? `  ${song.demo.licence}` : ""), 64, H - 58);
+    g.textAlign = "right"; // the layers start on the left
+    g.fillText([song.title, song.artist].filter(Boolean).join(", ") + (song.demo ? `  ${song.demo.licence}` : ""), W - 64, H - 58);
+    g.textAlign = "left";
   };
   const audio = controls.player.stream();
   const stream = new MediaStream([...canvas.captureStream(60).getVideoTracks(), ...audio.stream.getAudioTracks()]);

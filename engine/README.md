@@ -47,6 +47,11 @@ node library/embed.mts                                        # tempo and key, d
 .venv/Scripts/python library/build.py                         # tests it, then writes frontend/public/library
 ```
 
+## Without choking the computer
+
+`capped.ps1 -Limit 90 -Own 60 -Command "..."` runs anything heavy under a hard processor limit for the whole computer. Whatever other
+programs need comes off this job's share, once a second.
+
 ## Checks
 
 | | |
@@ -56,3 +61,7 @@ node library/embed.mts                                        # tempo and key, d
 | `tests/labels.mts` | how the order of the electronic section labels was recovered |
 | `tests/solo.mts`, `tests/solo.py`, `tests/hits.py` | what a soloed layer goes through when it is stretched |
 | `tests/cloud_local.py` | the cloud service on this computer, with the real splitter |
+| `harness/with-app.mjs harness/app.mjs <song>` | a first visit in a clean Chrome: demo, drop a song, split, crate, reopen |
+| `harness/with-app.mjs harness/last.mjs` | account, sign-out, deletion, shared link, recorded clip |
+| `harness/with-app.mjs harness/sizes.mjs` | does everything fit, at 16 window sizes |
+| `harness/with-app.mjs harness/media.mjs` | the pictures in the README |
