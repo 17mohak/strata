@@ -7,6 +7,8 @@ graphics chip, and becomes four layers of rock you can fly over, cut into, solo,
 sections, the drops, the key and the chords, tells you what goes with the song, lays a second song on top and shows where the
 two fight.
 
+**Live at [strata.mohak.codes](https://strata.mohak.codes).** Visits are counted without cookies. Songs never leave the device unless you agree to it.
+
 ![The deck, split open](docs/media/deck.jpg)
 
 A ten second clip of the split, recorded by the app itself: [docs/media/split.mp4](docs/media/split.mp4)

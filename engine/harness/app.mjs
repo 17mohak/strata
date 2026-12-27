@@ -1,5 +1,6 @@
 /**
  * End to end in a clean Chrome: node harness/app.mjs <song file> [--url=http://localhost:3001] [--query=gpu=off] [--shot=file.jpg]
+ * A new address this computer does not know yet: --resolve="name 1.2.3.4"
  * Opens the app as a first-time visitor, drops the song in, waits for the crack, reopens it from the crate, and reports timings.
  */
 import puppeteer from "puppeteer-core";
@@ -8,7 +9,7 @@ const args = process.argv.slice(2), opt = (k, d) => args.find((a) => a.startsWit
 const file = args.find((a) => !a.startsWith("--")), url = `${opt("url", "http://localhost:3001")}/?fps&${opt("query", "")}`, limit = +opt("limit", 600) * 1000;
 const browser = await puppeteer.launch({
   executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, protocolTimeout: 900000, defaultViewport: { width: 1536, height: 730 },
-  args: ["--enable-unsafe-webgpu", "--use-angle=d3d11", "--autoplay-policy=no-user-gesture-required", ...(opt("nogl") ? ["--disable-3d-apis"] : [])],
+  args: ["--enable-unsafe-webgpu", "--use-angle=d3d11", "--autoplay-policy=no-user-gesture-required", ...(opt("nogl") ? ["--disable-3d-apis"] : []), ...(opt("resolve") ? [`--host-resolver-rules=MAP ${opt("resolve")}`] : [])],
 });
 let failed = false;
 const say = (...x) => console.log(((performance.now() - t0) / 1000).toFixed(1).padStart(6), ...x);
