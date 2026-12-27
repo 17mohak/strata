@@ -1,0 +1,40 @@
+/** Messages between the page and the audio thread, and the layout of the shared meter block. */
+
+/** Slots 0-3 are the stems in STEMS order; slot 4 is the unsplit song. */
+export const SLOTS = 5;
+export const MIX = 4;
+
+export type ToDeck =
+  | { type: "load"; frames: number }
+  | { type: "audio"; slot: number; at: number; left: Int16Array; right: Int16Array }
+  | { type: "play"; on: boolean }
+  | { type: "seek"; frame: number }
+  | { type: "loop"; range: [number, number] | null }
+  | { type: "gain"; slot: number; value: number; ms?: number }
+  | { type: "master"; value: number }
+  | { type: "touch"; on: boolean }
+  | { type: "turn"; rate: number }
+  | { type: "meters"; buffer: SharedArrayBuffer }
+  | { type: "unload" };
+
+/** Float32 slots written by the audio thread. */
+export const METER = {
+  position: 0,
+  rate: 1,
+  playing: 2,
+  /** wraps since load: lets the page tell a loop jump from a seek */
+  wraps: 3,
+  /** per slot: RMS left, RMS right, peak */
+  stems: 4,
+  size: 4 + 3 * SLOTS,
+} as const;
+
+export type FromDeck = { type: "meters"; data: Float32Array } | { type: "ended" };
+
+/** Stems can overshoot full scale even when the song does not, so int16 storage keeps 3.5 dB of headroom. */
+export const HEADROOM = 1.5;
+export const toPcm = (x: Float32Array): Int16Array => {
+  const out = new Int16Array(x.length), k = 32767 / HEADROOM;
+  for (let i = 0; i < x.length; i++) out[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * k)));
+  return out;
+};

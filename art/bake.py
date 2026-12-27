@@ -116,14 +116,14 @@ def fade_edges(im, border=10):
     return Image.fromarray(a.astype("u1"), "RGBA")
 
 
-def render(name):
+def render(name, border=10):
     OUT.mkdir(exist_ok=True)
     PUBLIC.mkdir(parents=True, exist_ok=True)
     s = bpy.context.scene
     s.render.filepath = str(OUT / f"{name}.png")
     t = time.time()
     bpy.ops.render.render(write_still=True)
-    im = fade_edges(Image.open(OUT / f"{name}.png"))
+    im = fade_edges(Image.open(OUT / f"{name}.png"), border)
     im.save(OUT / f"{name}.png")
     im.save(PUBLIC / f"{name}.webp", quality=90, method=6, alpha_quality=95)
     print(f"{name:18s} {im.size} {time.time() - t:.1f}s {(PUBLIC / f'{name}.webp').stat().st_size // 1024}KB", flush=True)
@@ -545,7 +545,38 @@ def handle():
     render("handle")
 
 
-PARTS = {f.__name__: f for f in (jog, jog_strip, knob, fader, keys, pads, transport, toggle, rocker, screws, badge, bezels, slot, handle)}
+def stitches():
+    """One saddle stitch, sunk at both ends, for each direction the light can meet it."""
+    for name, rot in (("stitch_h", 0), ("stitch_v", 90)):
+        w, h = (22, 14) if rot == 0 else (14, 22)
+        reset(w, h, samples=160)
+        thread = mat("thread", "#c9a877", rough=0.72, sss=0.15, spec=0.25)
+        rings = []
+        for i in range(41):  # a twisted cord that rises out of one hole and dives into the next
+            t = i / 40
+            along, arch = (t - 0.5) * 16.5, math.sin(math.pi * t) ** 0.55
+            r = 2.05 * (0.55 + 0.45 * arch)
+            ring = []
+            for k in range(28):
+                a = 2 * math.pi * k / 28
+                rr = r * (1 + 0.13 * math.cos(3 * a + t * 26))
+                ring.append((along + 0.4 * math.cos(3 * a + t * 26), rr * math.cos(a), -0.6 + 2.0 * arch + rr * math.sin(a)))
+            rings.append(ring)
+        verts = [(x / 100, y / 100, z / 100) for ring in rings for x, y, z in ring]
+        faces = [(i * 28 + k, (i + 1) * 28 + k, (i + 1) * 28 + (k + 1) % 28, i * 28 + (k + 1) % 28) for i in range(40) for k in range(28)]
+        me = bpy.data.meshes.new("thread")
+        me.from_pydata(verts, [], faces)
+        me.update()
+        o = link("thread", me, thread, angle=80)
+        o.rotation_euler = (0, 0, math.radians(rot))
+        for x in (-8.6, 8.6):  # needle holes
+            hole = lathe([(1.7, 0.02), (1.2, 0.05), (0, 0.05)], mat("hole", "#050302", rough=0.9), n=32)
+            hole.location = ((x, 0, 0) if rot == 0 else (0, x, 0))
+            hole.location = tuple(v / 100 for v in hole.location)
+        render(name, 1.5)
+
+
+PARTS = {f.__name__: f for f in (jog, jog_strip, knob, fader, keys, pads, transport, toggle, rocker, screws, badge, bezels, slot, handle, stitches)}
 
 if __name__ == "__main__":
     for part in sys.argv[1:] or PARTS:

@@ -1,0 +1,261 @@
+/**
+ * The deck. Plays every layer from one position counter, so layers cannot drift apart.
+ *
+ * - At normal speed samples are copied exactly; no resampling touches the sound.
+ * - A jump (seek, cue, loop) starts a new voice and fades the old one over 6 ms, so nothing clicks.
+ * - Touching the jog wheel hands the speed over to the hand. Letting go gives it back with inertia,
+ *   like a platter returning to the motor.
+ */
+import { HEADROOM, METER, SLOTS, type FromDeck, type ToDeck } from "./protocol.ts";
+
+declare const sampleRate: number;
+declare function registerProcessor(name: string, ctor: unknown): void;
+declare class AudioWorkletProcessor {
+  readonly port: MessagePort;
+}
+
+const FADE = 256;
+const FROM_PCM = HEADROOM / 32768;
+
+class Deck extends AudioWorkletProcessor {
+  private left: (Int16Array | null)[] = Array(SLOTS).fill(null);
+  private right: (Int16Array | null)[] = Array(SLOTS).fill(null);
+  private frames = 0;
+  private pos = 0;
+  private playing = false;
+  private rate = 0;
+  private touch = false;
+  private hand = 0;
+  private loop: [number, number] | null = null;
+  private wraps = 0;
+  private gain = new Float32Array(SLOTS);
+  private goal = new Float32Array(SLOTS);
+  private glide = new Float32Array(SLOTS).fill(0.004);
+  private master = 0.9;
+  private masterGoal = 0.9;
+  /** the voice being faded out after a jump */
+  private ghost = { pos: 0, rate: 0, left: 0 };
+  private fadeIn = 0;
+  private sq = new Float64Array(SLOTS * 2);
+  private peak = new Float32Array(SLOTS);
+  private count = 0;
+  private shared: Float32Array | null = null;
+  private busL = new Float32Array(128);
+  private busR = new Float32Array(128);
+
+  constructor() {
+    super();
+    this.port.onmessage = (e: MessageEvent<ToDeck>) => this.receive(e.data);
+  }
+
+  private receive(m: ToDeck) {
+    switch (m.type) {
+      case "load":
+        this.left.fill(null);
+        this.right.fill(null);
+        this.frames = m.frames;
+        this.pos = this.rate = this.wraps = 0;
+        this.playing = false;
+        this.loop = null;
+        break;
+      case "unload":
+        this.left.fill(null);
+        this.right.fill(null);
+        this.frames = 0;
+        this.playing = false;
+        break;
+      case "audio": {
+        if (m.at === 0 && m.left.length === this.frames) {
+          this.left[m.slot] = m.left;
+          this.right[m.slot] = m.right;
+          break;
+        }
+        this.left[m.slot] ??= new Int16Array(this.frames);
+        this.right[m.slot] ??= new Int16Array(this.frames);
+        const n = Math.min(m.left.length, this.frames - m.at);
+        this.left[m.slot]!.set(m.left.subarray(0, n), m.at);
+        this.right[m.slot]!.set(m.right.subarray(0, n), m.at);
+        break;
+      }
+      case "play":
+        this.playing = m.on;
+        break;
+      case "seek":
+        this.jump(Math.max(0, Math.min(this.frames - 1, m.frame)));
+        break;
+      case "loop":
+        this.loop = m.range && m.range[1] - m.range[0] > FADE * 2 ? m.range : null;
+        break;
+      case "gain":
+        this.goal[m.slot] = m.value;
+        this.glide[m.slot] = 1 / Math.max(1, ((m.ms ?? 8) / 1000) * sampleRate * 0.35);
+        break;
+      case "master":
+        this.masterGoal = m.value;
+        break;
+      case "touch":
+        this.touch = m.on;
+        this.hand = 0;
+        break;
+      case "turn":
+        this.hand = m.rate;
+        break;
+      case "meters":
+        this.shared = new Float32Array(m.buffer);
+        break;
+    }
+  }
+
+  private jump(to: number) {
+    this.ghost = { pos: this.pos, rate: this.rate, left: FADE };
+    this.fadeIn = FADE;
+    this.pos = to;
+  }
+
+  /** Mix `n` frames of every layer into the bus, from `pos` at `rate`, under a linear ramp of gain. */
+  private render(pos: number, rate: number, n: number, at: number, from: number, to: number, meter: boolean): number {
+    const { busL, busR, frames } = this;
+    const exact = rate === 1 && Number.isInteger(pos);
+    for (let s = 0; s < SLOTS; s++) {
+      const L = this.left[s], R = this.right[s];
+      if (!L || !R) continue;
+      const g1 = this.goal[s];
+      let g = this.gain[s];
+      if (g < 1e-5 && g1 < 1e-5) continue;
+      const k = this.glide[s];
+      let p = pos, ramp = from, peak = this.peak[s], sl = 0, sr = 0;
+      const step = (to - from) / n;
+      for (let i = 0; i < n; i++, p += rate, ramp += step) {
+        g += (g1 - g) * k;
+        let l: number, r: number;
+        if (exact) {
+          if (p < 0 || p >= frames) continue;
+          l = L[p];
+          r = R[p];
+        } else {
+          const j = Math.floor(p);
+          if (j < 1 || j + 2 >= frames) continue;
+          const f = p - j;
+          l = hermite(L[j - 1], L[j], L[j + 1], L[j + 2], f);
+          r = hermite(R[j - 1], R[j], R[j + 1], R[j + 2], f);
+        }
+        const a = g * ramp * FROM_PCM;
+        l *= a;
+        r *= a;
+        busL[at + i] += l;
+        busR[at + i] += r;
+        sl += l * l;
+        sr += r * r;
+        const m = Math.abs(l) > Math.abs(r) ? Math.abs(l) : Math.abs(r);
+        if (m > peak) peak = m;
+      }
+      if (meter) {
+        this.gain[s] = g;
+        this.peak[s] = peak;
+        this.sq[2 * s] += sl;
+        this.sq[2 * s + 1] += sr;
+      }
+    }
+    return pos + rate * n;
+  }
+
+  process(_: Float32Array[][], outputs: Float32Array[][]): boolean {
+    const [L, R] = outputs[0], n = L.length;
+    this.busL.fill(0);
+    this.busR.fill(0);
+    if (this.frames) {
+      // Speed: the hand when touched, otherwise the motor. Different weights make it feel like metal.
+      const target = this.touch ? this.hand : this.playing ? 1 : 0;
+      const weight = this.touch ? 0.28 : this.playing ? 0.055 : 0.09;
+      const stepped = this.rate + (target - this.rate) * weight;
+      // Started or stopped from the button (no hand involved): switch at once, the fade hides the edge.
+      if (!this.touch && this.rate === 0 && target === 1) {
+        this.rate = 1;
+        this.fadeIn = FADE;
+      } else if (!this.touch && this.rate === 1 && target === 0) {
+        this.ghost = { pos: this.pos, rate: 1, left: FADE };
+        this.rate = 0;
+      } else this.rate = Math.abs(target - stepped) < 0.002 ? target : stepped;
+      if (this.rate === 1 && !Number.isInteger(this.pos)) this.pos = Math.round(this.pos);
+
+      let done = 0;
+      while (done < n) {
+        let run = n - done;
+        if (this.fadeIn > 0) run = Math.min(run, this.fadeIn);
+        const loop = this.loop;
+        if (loop && this.rate > 0 && this.pos < loop[1]) {
+          const left = Math.ceil((loop[1] - this.pos) / this.rate);
+          if (left <= 0) {
+            this.wraps++;
+            this.jump(loop[0] + (this.pos - loop[1]));
+            continue;
+          }
+          run = Math.min(run, left);
+        }
+        if (this.rate !== 0) {
+          const a = 1 - this.fadeIn / FADE, b = 1 - Math.max(0, this.fadeIn - run) / FADE;
+          this.pos = this.render(this.pos, this.rate, run, done, a, b, true);
+        } else for (let s = 0; s < SLOTS; s++) this.gain[s] += (this.goal[s] - this.gain[s]) * Math.min(1, this.glide[s] * run);
+        this.fadeIn = Math.max(0, this.fadeIn - run);
+        done += run;
+        if (loop && this.pos >= loop[1] && this.pos < loop[1] + 4 && this.rate > 0) {
+          this.wraps++;
+          this.jump(loop[0] + (this.pos - loop[1]));
+        }
+      }
+      const g = this.ghost;
+      if (g.left > 0 && g.rate !== 0) {
+        const run = Math.min(n, g.left);
+        g.pos = this.render(g.pos, g.rate, run, 0, g.left / FADE, (g.left - run) / FADE, false);
+        g.left -= run;
+      }
+      if (this.pos >= this.frames && this.rate > 0) {
+        this.pos = this.frames - 1;
+        this.playing = false;
+        this.rate = 0;
+        this.port.postMessage({ type: "ended" } satisfies FromDeck);
+      }
+      if (this.pos < 0) this.pos = 0;
+    }
+    for (let i = 0; i < n; i++) {
+      this.master += (this.masterGoal - this.master) * 0.003;
+      L[i] = limit(this.busL[i] * this.master);
+      R[i] = limit(this.busR[i] * this.master);
+    }
+    this.count += n;
+    if (this.count >= 512) this.report();
+    return true;
+  }
+
+  private report() {
+    const out = this.shared ?? new Float32Array(METER.size);
+    out[METER.position] = this.pos;
+    out[METER.rate] = this.rate;
+    out[METER.playing] = this.playing ? 1 : 0;
+    out[METER.wraps] = this.wraps;
+    for (let s = 0; s < SLOTS; s++) {
+      const at = METER.stems + 3 * s;
+      out[at] = Math.sqrt(this.sq[2 * s] / this.count);
+      out[at + 1] = Math.sqrt(this.sq[2 * s + 1] / this.count);
+      out[at + 2] = this.peak[s];
+    }
+    this.sq.fill(0);
+    this.peak.fill(0);
+    this.count = 0;
+    if (!this.shared) this.port.postMessage({ type: "meters", data: out } satisfies FromDeck);
+  }
+}
+
+function hermite(a: number, b: number, c: number, d: number, f: number): number {
+  const m = (c - a) / 2, k = b - c, v = m + k, w = v + (d - b) / 2 + k;
+  return ((w * f - (v + w)) * f + m) * f + b;
+}
+
+/** Transparent below -1.4 dB, then bends instead of clipping. */
+function limit(x: number): number {
+  const a = Math.abs(x);
+  if (a <= 0.85) return x;
+  return Math.sign(x) * (0.85 + 0.15 * Math.tanh((a - 0.85) / 0.15));
+}
+
+registerProcessor("strata-deck", Deck);

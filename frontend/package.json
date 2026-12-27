@@ -1,30 +1,32 @@
 {
-  "name": "frontend",
+  "name": "strata",
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/prepare.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "chart.js": "^4.5.1",
-    "lucide-react": "^1.16.0",
+    "mediabunny": "^1.66.8",
     "next": "16.2.6",
+    "onnxruntime-web": "^1.31.1",
     "react": "19.2.4",
-    "react-chartjs-2": "^5.3.1",
     "react-dom": "19.2.4",
-    "wavesurfer.js": "^7.12.7"
+    "three": "^0.188.0"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
-    "tailwindcss": "^4",
     "typescript": "^5"
   }
 }

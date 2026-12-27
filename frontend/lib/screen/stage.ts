@@ -1,0 +1,444 @@
+/**
+ * The main screen. One scene, one clock, two ways of looking at it:
+ *  - deck: four slabs in space, window of time zoomed from the whole song down to a few bars in a flythrough
+ *  - cross-section: the same layers face-on, drawn per pixel
+ * React never touches this per frame; it reads the deck store and the player directly.
+ */
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import type { Relief } from "../engine/types.ts";
+import { audible, controls, deck, taper } from "../state/deck.ts";
+import { SongTextures } from "./data.ts";
+import { COLOUR, LAYERS } from "./palette.ts";
+import * as S from "./shaders.ts";
+
+const LEN = 40, DEPTH = 5.8, THICK = 0.86;
+
+/** Critically damped follow: no overshoot, same feel at any frame rate. */
+class Spring {
+  v = 0;
+  x: number;
+  constructor(x: number) {
+    this.x = x;
+  }
+  to(goal: number, dt: number, speed = 6) {
+    const e = Math.exp(-speed * dt), d = this.x - goal, k = (this.v + speed * d) * dt;
+    this.v = (this.v - speed * k) * e;
+    this.x = goal + (d + k) * e;
+    return this.x;
+  }
+}
+
+export interface View {
+  t0: number;
+  t1: number;
+  play: number;
+  /** 0 = 3D deck, 1 = cross-section */
+  section: number;
+  open: number;
+  fly: number;
+  /** screen position of a layer's front edge at a time, in CSS pixels, or null when out of sight */
+  project(t: number, layer: number, lift?: number, back?: boolean): { x: number; y: number; near: number } | null;
+}
+
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(30, 2, 0.1, 200);
+  private quadScene = new THREE.Scene();
+  private quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  private tex = new SongTextures();
+  private shared: Record<string, THREE.IUniform>;
+  private slabs: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  private quad: THREE.ShaderMaterial;
+  private gates: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  private shards: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private motes: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private raf = 0;
+  private last = 0;
+  private time = 0;
+  private relief: Relief | null = null;
+  private analysis: unknown = undefined;
+  private crackCount = 0;
+  private crackAt = -99;
+  private eye = [new Spring(0), new Spring(2.2), new Spring(23)];
+  private look = [new Spring(0), new Spring(0), new Spring(0)];
+  private open = new Spring(0);
+  private section = new Spring(0);
+  private flying = new Spring(0);
+  private zoom0 = new Spring(0);
+  private zoom1 = new Spring(1);
+  private gain = LAYERS.map(() => new Spring(1));
+  private live = new Float32Array(4);
+  private kick = 0;
+  private orbit = { yaw: 0, pitch: 0, dist: 1, vy: 0, vp: 0, held: false };
+  private reduced: MediaQueryList;
+  private observer: ResizeObserver;
+  /** cross-section window in seconds; the overlay owns zooming and panning */
+  window: [number, number] | null = null;
+  view: View;
+  onFrame: (v: View, dt: number) => void = () => {};
+  /** milliseconds of page work per frame, smoothed; shown by the ?fps switch */
+  cost = 0;
+  fps = 60;
+  private readonly host: HTMLElement;
+
+  constructor(host: HTMLElement, canvas: HTMLCanvasElement) {
+    this.host = host;
+    this.reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", alpha: false });
+    this.renderer.setClearColor(0x030404, 1);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.35;
+    const rock = new THREE.TextureLoader().load("/hw/rock.webp");
+    rock.wrapS = rock.wrapT = THREE.RepeatWrapping;
+    rock.anisotropy = 8;
+    rock.generateMipmaps = true;
+    this.shared = {
+      uBands: { value: this.tex.bands }, uBandsLow: { value: this.tex.bandsLow }, uLevel: { value: this.tex.level }, uMarks: { value: this.tex.marks },
+      uDur: { value: 1 }, uT0: { value: 0 }, uT1: { value: 1 }, uPlay: { value: 0 }, uFine: { value: 0 }, uSolid: { value: 1 }, uTime: { value: 0 }, uSplit: { value: 0 },
+      uGain: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() },
+      uRock: { value: rock }, uLen: { value: LEN }, uDepth: { value: DEPTH }, uThick: { value: THICK }, uCrack: { value: 0 }, uShake: { value: 0 },
+    };
+    const geometry = slabGeometry();
+    LAYERS.forEach((s, i) => {
+      const material = new THREE.ShaderMaterial({
+        vertexShader: S.slabVertex, fragmentShader: S.slabFragment, side: THREE.DoubleSide,
+        uniforms: {
+          ...this.shared,
+          uMask: { value: new THREE.Vector4(+(i === 0), +(i === 1), +(i === 2), +(i === 3)) },
+          uColour: { value: new THREE.Color(COLOUR[s]) }, uIndex: { value: i }, uBase: { value: 0 }, uRelief: { value: 1.5 },
+        },
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.frustumCulled = false;
+      this.slabs.push(mesh);
+      this.scene.add(mesh);
+    });
+    this.shards = shards();
+    this.scene.add(this.shards);
+    this.motes = motes(this.shared);
+    this.scene.add(this.motes);
+    this.quad = new THREE.ShaderMaterial({
+      vertexShader: S.quadVertex, fragmentShader: S.sectionFragment, transparent: true, depthTest: false, depthWrite: false,
+      uniforms: { ...this.shared, uCol: { value: LAYERS.map((s) => new THREE.Color(COLOUR[s])) }, uSize: { value: new THREE.Vector2(1, 1) }, uOpacity: { value: 0 }, uScroll: { value: 0 } },
+    });
+    this.quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.quad));
+
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    const flat = new RenderPass(this.quadScene, this.quadCamera);
+    flat.clear = false;
+    this.composer.addPass(flat);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.55, 0.55, 0.62);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
+    this.view = { t0: 0, t1: 1, play: 0, section: 0, open: 0, fly: 0, project: (t, l, lift, back) => this.project(t, l, lift, back) };
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(host);
+    this.resize();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.observer.disconnect();
+    this.composer.dispose();
+    this.renderer.dispose();
+  }
+
+  // ---- hand control in the 3D view
+  grab() {
+    this.orbit.held = true;
+  }
+  drag(dx: number, dy: number) {
+    this.orbit.vy = -dx * 0.0042;
+    this.orbit.vp = dy * 0.0042;
+    this.orbit.yaw += this.orbit.vy;
+    this.orbit.pitch += this.orbit.vp;
+  }
+  release() {
+    this.orbit.held = false;
+  }
+  dolly(delta: number) {
+    this.orbit.dist = Math.max(0.45, Math.min(1.5, this.orbit.dist * Math.exp(delta * 0.0012)));
+  }
+  home() {
+    Object.assign(this.orbit, { yaw: 0, pitch: 0, dist: 1, vy: 0, vp: 0 });
+  }
+
+  private resize() {
+    const w = Math.max(2, this.host.clientWidth), h = Math.max(2, this.host.clientHeight);
+    // The screen is wide; past 2.2 megapixels extra sharpness costs frames and shows nothing.
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2.2e6 / (w * h)));
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    (this.quad.uniforms.uSize.value as THREE.Vector2).set(w, h);
+    this.motes.material.uniforms.uPix.value = ratio;
+  }
+
+  private sync() {
+    const s = deck.get();
+    if (s.relief === this.relief && s.analysis === this.analysis) return;
+    if (!s.relief || !s.song) {
+      this.relief = s.relief;
+      this.analysis = s.analysis;
+      return;
+    }
+    const fresh = !this.relief;
+    this.relief = s.relief;
+    this.analysis = s.analysis;
+    this.tex.update(s.relief, s.analysis, s.song.duration);
+    this.shared.uBands.value = this.tex.bands;
+    this.shared.uBandsLow.value = this.tex.bandsLow;
+    this.shared.uLevel.value = this.tex.level;
+    this.shared.uMarks.value = this.tex.marks;
+    this.shared.uDur.value = s.song.duration;
+    if (fresh) {
+      this.zoom0.x = 0;
+      this.zoom1.x = s.song.duration;
+      this.zoom0.v = this.zoom1.v = 0;
+      this.home();
+    }
+    for (const g of this.gates) this.scene.remove(g);
+    this.gates = (s.analysis?.events ?? []).filter((e) => e.kind === "drop").map((e) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.ShaderMaterial({
+          vertexShader: S.gateVertex, fragmentShader: S.gateFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+          uniforms: { ...this.shared, uAt: { value: e.time }, uLow: { value: 0 }, uHigh: { value: 0 }, uShow: { value: 0 } },
+        }),
+      );
+      m.frustumCulled = false;
+      this.scene.add(m);
+      return m;
+    });
+  }
+
+  private frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    const begun = performance.now();
+    const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
+    if (now - this.last > 1) this.fps += (1000 / (now - this.last) - this.fps) * 0.05;
+    this.last = now;
+    this.time += dt;
+    this.sync();
+    const s = deck.get(), calm = this.reduced.matches;
+    const dur = s.song?.duration || 1, play = controls.position;
+
+    if (s.cracks !== this.crackCount) {
+      this.crackCount = s.cracks;
+      this.crackAt = this.time;
+      this.home();
+    }
+    const age = this.time - this.crackAt, tension = calm ? 0 : 0.62;
+    const cracking = s.phase === "cracking", broken = s.phase === "open" || (cracking && age > tension);
+    // the break itself is quicker than the settling after it
+    const open = this.open.to(broken ? 1 : 0, dt, calm ? 9 : age < 1.6 ? 5.2 : 4);
+    const solid = calm ? 1 - open : Math.max(0, 1 - open * 1.9);
+    const section = this.section.to(s.view === "section" ? 1 : 0, dt, calm ? 14 : 6.5);
+    const fly = this.flying.to(s.fly && s.view === "deck" ? 1 : 0, dt, calm ? 14 : 2.6);
+
+    // --- what each layer is doing, straight from the audio thread
+    let hit = 0;
+    LAYERS.forEach((name, i) => {
+      const m = controls.level(name), v = Math.min(1.4, Math.max(m.l, m.r) * 3.4);
+      this.live[i] += (v - this.live[i]) * (v > this.live[i] ? 0.55 : 0.14);
+      if (name === "drums") hit = Math.min(1, m.peak * 1.1);
+      const on = s.phase === "solid" ? 1 : audible(s.strips, name) ? 0.25 + 0.75 * taper(s.strips[name].level) : 0;
+      this.gain[i].to(on, dt, 11);
+    });
+    this.kick += (hit - this.kick) * (hit > this.kick ? 0.6 : 0.1);
+    (this.shared.uLive.value as THREE.Vector4).fromArray(this.live);
+    (this.shared.uGain.value as THREE.Vector4).set(this.gain[0].x, this.gain[1].x, this.gain[2].x, this.gain[3].x);
+
+    // --- window of time on screen
+    const flyWindow: [number, number] = [play - 5, play + 21];
+    const deckT0 = flyWindow[0] * fly, deckT1 = dur + (flyWindow[1] - dur) * fly;
+    const want = this.window ?? [0, dur];
+    const t0 = this.zoom0.to(deckT0 + (want[0] - deckT0) * section, dt, fly > 0.5 || calm ? 30 : 9);
+    const t1 = this.zoom1.to(deckT1 + (want[1] - deckT1) * section, dt, fly > 0.5 || calm ? 30 : 9);
+    const u = this.shared;
+    u.uT0.value = t0;
+    u.uT1.value = t1;
+    u.uPlay.value = play;
+    u.uTime.value = this.time;
+    u.uSolid.value = solid;
+    const span = t1 - t0;
+    u.uFine.value = THREE.MathUtils.smoothstep(140 / Math.max(8, span), 1, 4);
+    u.uCrack.value = cracking && !broken ? Math.min(1, age / tension) : broken && age < 2 ? Math.exp(-(age - tension) * 4) : 0;
+
+    // --- layers
+    const depthPulse = calm ? 0 : this.kick * 0.05;
+    const gap = THICK + open * (1 - section) * (1.95 + depthPulse);
+    const bases = LAYERS.map((_, i) => (1.5 - i) * gap);
+    this.slabs.forEach((m, i) => {
+      m.material.uniforms.uBase.value = bases[i];
+      m.material.uniforms.uRelief.value = 1.25 * (i === 0 ? 1 : 0.35 + 0.65 * open) * (1 - section * 0.6);
+      const kickOut = calm || !cracking ? 0 : Math.sin(Math.min(1, Math.max(0, age - tension) / 0.9) * Math.PI) * [0.05, -0.035, 0.03, -0.045][i];
+      m.rotation.z = kickOut;
+      m.rotation.x = kickOut * 0.6;
+      m.visible = section < 0.995;
+    });
+    for (const g of this.gates) {
+      g.material.uniforms.uLow.value = bases[3] - THICK * 0.5;
+      g.material.uniforms.uHigh.value = bases[0] + THICK * 0.5 + 1.5;
+      g.material.uniforms.uShow.value = open * (1 - section) * 0.9;
+      g.visible = open > 0.01 && section < 0.99;
+    }
+    this.shards.material.uniforms.uAge.value = calm ? 99 : age - tension;
+    this.shards.visible = !calm && age > tension && age < tension + 2.6;
+    const mote = this.motes.material.uniforms;
+    mote.uTime.value = this.time;
+    mote.uPull.value = fly * play * (LEN / 26);
+    mote.uBurst.value = calm ? 0 : age > tension && age < 6 ? (1 - Math.exp(-(age - tension) * 2.2)) * Math.exp(-(age - tension) * 0.7) : 0;
+    this.motes.visible = section < 0.9;
+
+    this.aim(dt, { open, fly, section, play, t0, t1, bases, calm, age: age - tension, drop: this.inDrop(play) });
+    this.quad.uniforms.uOpacity.value = THREE.MathUtils.smoothstep(section, 0.55, 0.98);
+    this.quad.uniforms.uScroll.value = (t0 / Math.max(1, span)) * (this.host.clientWidth / 420);
+    this.bloom.strength = 0.5 + this.kick * 0.18 + (age > tension && age < tension + 0.5 && !calm ? 1.6 * Math.exp(-(age - tension) * 7) : 0);
+    this.composer.render(dt);
+
+    Object.assign(this.view, { t0, t1, play, section, open, fly });
+    this.onFrame(this.view, dt);
+    this.cost += (performance.now() - begun - this.cost) * 0.05;
+  };
+
+  private inDrop(t: number) {
+    const a = deck.get().analysis;
+    return !!a?.sections.some((x) => (x.label === "drop" || x.label === "chorus") && t >= x.start && t < x.end);
+  }
+
+  private aim(dt: number, k: { open: number; fly: number; section: number; play: number; t0: number; t1: number; bases: number[]; calm: boolean; age: number; drop: boolean }) {
+    const o = this.orbit;
+    if (!o.held) {
+      o.yaw += o.vy;
+      o.pitch += o.vp;
+      o.vy *= Math.exp(-dt * 4);
+      o.vp *= Math.exp(-dt * 4);
+    }
+    o.pitch = Math.max(-0.5, Math.min(0.75, o.pitch));
+    o.yaw = Math.max(-1.35, Math.min(1.35, o.yaw));
+    const drift = k.calm ? 0 : Math.sin(this.time * 0.13) * 0.045;
+    // Fit the block to the width of the screen whatever its shape
+    const fit = Math.max(1, 3.7 / this.camera.aspect);
+    // overview: three-quarter, further round and higher once the layers are apart
+    const yaw = -0.13 - 0.25 * k.open + drift + o.yaw, pitch = 0.17 + 0.25 * k.open + drift * 0.3 + o.pitch;
+    const dist = (27.5 + 5.5 * k.open) * o.dist * fit;
+    const over = [Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
+    // flight: low beside the top layer, looking along it. The road vanishes right of centre, so the
+    // near rock fills the left and the layers fan out below.
+    const xp = ((k.play - (k.t0 + k.t1) / 2) / (k.t1 - k.t0)) * LEN;
+    const flyEye = [xp - 5.2 * o.dist, k.bases[0] + 1.75 + o.pitch * 5, 5.4 * o.dist + o.yaw * 6];
+    const flyLook = [xp + 5.5, k.bases[1] + 0.35, -3.1];
+    const side = [0, 0, 30 * fit];
+    const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+    const eye = over.map((v, i) => mix(mix(v, flyEye[i], k.fly), side[i], k.section));
+    const look = [mix(mix(0, flyLook[0], k.fly), 0, k.section), mix(mix(-0.15, flyLook[1], k.fly), 0, k.section), mix(mix(0, flyLook[2], k.fly), 0, k.section)];
+    const speed = k.calm ? 30 : o.held ? 22 : k.age > 0 && k.age < 2 ? 3.4 : k.fly > 0.6 ? 14 : 5;
+    const e = this.eye.map((sp, i) => sp.to(eye[i], dt, speed)), l = this.look.map((sp, i) => sp.to(look[i], dt, speed));
+    let sx = 0, sy = 0;
+    if (!k.calm) {
+      const quake = k.age > 0 && k.age < 1.4 ? Math.exp(-k.age * 4.2) * 0.42 : 0;
+      const bump = deck.get().playing && k.open > 0.8 ? this.kick ** 3 * (k.drop ? 0.075 : 0.012) * (1 - k.section) : 0;
+      sx = (Math.sin(this.time * 91) + Math.sin(this.time * 57)) * 0.5 * quake;
+      sy = Math.sin(this.time * 103) * quake - bump;
+    }
+    this.camera.position.set(e[0] + sx, e[1] + sy, e[2]);
+    this.camera.fov = mix(mix(27, 50, k.fly), 27, k.section);
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(l[0] + sx * 0.4, l[1] + sy * 0.6, l[2]);
+  }
+
+  private point = new THREE.Vector3();
+  private project(t: number, layer: number, lift = 0, back = false) {
+    const { t0, t1 } = this.view;
+    if (t < t0 - 0.01 || t > t1 + 0.01) return null;
+    const base = this.slabs[layer].material.uniforms.uBase.value as number;
+    this.point.set(((t - (t0 + t1) / 2) / (t1 - t0)) * LEN, base + THICK * 0.5 + lift, back ? -DEPTH / 2 : DEPTH / 2);
+    const near = this.point.distanceTo(this.camera.position);
+    this.point.project(this.camera);
+    if (this.point.z > 1 || Math.abs(this.point.x) > 1.15 || Math.abs(this.point.y) > 1.2) return null;
+    return { x: ((this.point.x + 1) / 2) * this.host.clientWidth, y: ((1 - this.point.y) / 2) * this.host.clientHeight, near };
+  }
+}
+
+/** One grid used by all four layers: top surface, broken front face and the two ends. */
+function slabGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [], kind: number[] = [], index: number[] = [];
+  const sheet = (nu: number, nv: number, k: number) => {
+    const at = pos.length / 3;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      pos.push(i / nu, j / nv, 0);
+      kind.push(k);
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a = at + j * (nu + 1) + i;
+      index.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1);
+    }
+  };
+  sheet(900, 26, 0);
+  sheet(900, 6, 1);
+  sheet(26, 5, 2);
+  sheet(26, 5, 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("kind", new THREE.Float32BufferAttribute(kind, 1));
+  g.setIndex(index);
+  return g;
+}
+
+function shards() {
+  const N = 260, base = new THREE.TetrahedronGeometry(1, 0), g = new THREE.InstancedBufferGeometry();
+  g.index = base.index;
+  g.setAttribute("position", base.getAttribute("position"));
+  g.setAttribute("normal", base.getAttribute("normal"));
+  const origin = new Float32Array(N * 3), velocity = new Float32Array(N * 3), axis = new Float32Array(N * 3), size = new Float32Array(N), delay = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const seam = [THICK, 0, -THICK][i % 3], front = Math.random() < 0.75;
+    origin.set([(Math.random() - 0.5) * LEN * 0.95, seam, front ? DEPTH / 2 : (Math.random() - 0.5) * DEPTH], i * 3);
+    velocity.set([(Math.random() - 0.5) * 3.5, (Math.random() - 0.35) * 5 + seam * 0.8, (front ? 1 : 0.3) * (1.5 + Math.random() * 6)], i * 3);
+    axis.set([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5], i * 3);
+    size[i] = 0.03 + Math.random() ** 3 * 0.26;
+    delay[i] = Math.abs(origin[i * 3]) * 0.006 + Math.random() * 0.05;
+  }
+  const add = (n: string, a: Float32Array, k: number) => g.setAttribute(n, new THREE.InstancedBufferAttribute(a, k));
+  add("origin", origin, 3);
+  add("velocity", velocity, 3);
+  add("axis", axis, 3);
+  add("size", size, 1);
+  add("delay", delay, 1);
+  g.instanceCount = N;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: S.shardVertex, fragmentShader: S.shardFragment, uniforms: { uAge: { value: 99 }, uSpread: { value: 1 } } }));
+  m.frustumCulled = false;
+  return m;
+}
+
+function motes(shared: Record<string, THREE.IUniform>) {
+  const N = 420, p = new Float32Array(N * 3), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    p.set([(Math.random() - 0.5) * 48, (Math.random() - 0.5) * 13, (Math.random() - 0.5) * 22], i * 3);
+    seed[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  g.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({
+    vertexShader: S.moteVertex, fragmentShader: S.moteFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: shared.uTime, uPix: { value: 1 }, uBurst: { value: 0 }, uPull: { value: 0 } },
+  }));
+  m.frustumCulled = false;
+  return m;
+}
