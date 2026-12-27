@@ -2,6 +2,82 @@
 
 Tested on Windows 11, Node 24.14.0, against the real engine. Every number below was measured.
 
+## Third round: `strata-final`
+
+Merged. All 142 TypeScript tests pass, types and lint are clean. Python: 46 of 47 pass, none skipped, now that `ffprobe`
+is here. The one failure is in the test, see F3.
+
+**Nobody has listened to the stretcher yet.** I have no ears, so what follows is measured. The clips for a person to
+judge are made, and the owner has them. Their verdict will be added here when there is one.
+
+Method: 20 s from each of four real songs with drums and singing, split by the real engine. All eight channels go through the
+deck's stretcher together, then one layer is judged alone. Two pairs of extra channels carry the reading position and its
+negative. They cancel in the sum, so they decide nothing, and they show every cut exactly.
+
+| | | Result |
+|---|---|---|
+| F1 | Drums alone, 0.92 | **14 of 330 hits are played twice**, 10 to 26 ms apart. The first pass sounds for 5 to 13 ms, 3 to 17 dB under the hit. That is a flam. |
+| | Drums alone, 1.06 | No hit is played twice. |
+| | Both | No hit is skipped. |
+| F2 | Voice alone | 145 of 2,263 cuts during singing lose more than 6 dB in the middle of the handover, the worst 15 dB. About one a second. |
+| | | Pitch stays within 10 cents in the median and 20 to 40 cents at 95%. Rubber Band on the voice alone: 20 to 70. |
+| F3 | `cloud/tests/test_audio.py` | Fails on Windows only. |
+
+### F1. Hits played twice at 0.92
+
+Not the onsets you find: those are played once. I think these are hits the detector misses, and a cut then jumps back over
+them. To reproduce, `seek` to the start and run at 0.92 with `onsetChannels: [0, 1]`. Times are seconds in the song. The
+songs are in the Free Music Archive under these numbers, all CC BY.
+
+| Song | Start | Hits played twice |
+|---|---|---|
+| 064334, Pierlo, Everybody Dance | 67 | 74.10, 74.46, 75.38, 77.43, 77.54, 78.57 |
+| 093518, Moon Veil, Mantilla | 343 | 345.87, 347.58, 357.90, 359.72, 361.45 |
+| 131965, Michett, Running Free | 32 | 33.16, 42.87 |
+| 097037, Wordsmith, Stronger Living | 181 | 192.82 |
+
+A cheap guard: before a jump back, compare the energy of the drum channels in the stretch that would be heard again. If it
+rises there, cut elsewhere or wait.
+
+Smaller, and it depends on where a hit is said to start (I take 25% of its peak): in 111 of 660 hits a handover still
+runs more than 3 ms into the hit.
+
+### F2. More cuts than the tempo needs
+
+| Song | Ratio | Cuts per second | Jumps back, forward, per second | Distance jumped, ms per second | Needed |
+|---|---|---|---|---|---|
+| 064334 | 0.92 | 19.0 | 12.2, 6.8 | 285 | 80 |
+| | 1.06 | 16.2 | 2.9, 13.3 | 122 | 60 |
+| 097037 | 0.92 | 10.8 | 7.5, 3.3 | 161 | 80 |
+| | 1.06 | 9.0 | 1.7, 7.3 | 99 | 60 |
+| 131965 | 0.92 | 15.9 | 9.9, 6.0 | 242 | 80 |
+| | 1.06 | 12.8 | 2.1, 10.8 | 118 | 60 |
+| 093518 | 0.92 | 17.5 | 11.2, 6.3 | 265 | 80 |
+| | 1.06 | 14.9 | 2.7, 12.2 | 157 | 60 |
+
+At 0.92 the reading position goes two to four times as far as it has to. It jumps back by about 17 ms and then forward by
+about 13 ms to meet the next onset. Each of those is a chance for a dip in the voice. Going back only as far as the next
+onset allows would save most of the forward jumps.
+
+Sharing the cuts between the layers is not the main cause of the dips. Fed the voice and nothing else, the stretcher still
+loses more than 6 dB in 94 of 2,185 cuts.
+
+For scale, the mean difference to the original spectrum, once time is mapped back: 1.2 to 1.7 dB on the voice and 1.0 to
+1.4 dB on the drums. ffmpeg's `atempo` gives 0.9 to 1.2 and 1.0 to 2.1, Rubber Band 1.9 to 3.2 and 1.8 to 2.8. That is a
+distance, not a verdict on the sound.
+
+None of this stops the app from using it. The preview is of two full songs, where a dip in one layer is mostly covered.
+
+### F3. One test cannot pass on Windows
+
+`test_accepts_songs_whatever_they_are_called`, line 33: `Path.rename` refuses to replace an existing file there, so the
+second format fails with `FileExistsError`. `Path.replace` does the same on every system. The service itself is not affected.
+
+### Sync in the app
+
+Wired to the crate with the stand-in, in one browser: asking for a link, opening it, the status line and the crate list
+work. Not tested yet: signing out and deleting on screen, two tabs, two devices.
+
 ## Second round: `strata-fixes`
 
 Merged. 103 of 103 TypeScript tests pass. Types and lint are clean. The app builds its stretcher in one place, with
@@ -82,4 +158,4 @@ Not tested, because they are not installed here: Premiere Pro and DaVinci Resolv
 
 - No change to `types.ts` is planned.
 - `inst` is also used for an EDM cooldown: groove without the lead.
-- Waiting for: `strata-sync`.
+- Waiting for: nothing. `strata-final` is the last branch I know of.
