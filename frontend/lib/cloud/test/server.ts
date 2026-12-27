@@ -47,8 +47,12 @@ export class ScriptedServer {
 
   count = (kind: string) => this.log.filter((r) => kindOf(r) === kind).length;
 
+  /** Resolves when the newest request is of this kind. */
   async until(kind: string): Promise<void> {
-    while (!this.count(kind)) await new Promise((resolve) => setTimeout(resolve, 2));
+    for (const end = Date.now() + 5000; !this.log.length || kindOf(this.log.at(-1)!) !== kind;) {
+      if (Date.now() > end) throw new Error(`No ${kind}`);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
   }
 
   async #answer(incoming: IncomingMessage, response: ServerResponse): Promise<void> {
