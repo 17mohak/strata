@@ -1,4 +1,5 @@
 import type { Analysis } from "../engine/types.ts";
+import { barTime } from "./grid.ts";
 
 export type CueKind = "drop" | "vocal" | "section";
 export interface Cue {
@@ -25,8 +26,9 @@ export function eventCues({ events }: Analysis): Cue[] {
 /**
  * One cue per section. A drop section takes the number of the drop event inside it, so a hot cue and a
  * memory cue on the same bar can never carry different numbers. Other labels are numbered when they repeat.
+ * The time is that of the bar, not `section.start`: the engine starts the first section at 0, before bar 1 begins.
  */
-export function sectionCues({ sections, events }: Analysis): Cue[] {
+export function sectionCues({ grid, sections, events }: Analysis): Cue[] {
   const drops = events.filter((e) => e.kind === "drop");
   const seen = new Map<string, number>();
   return sections.map((s, i) => {
@@ -38,7 +40,7 @@ export function sectionCues({ sections, events }: Analysis): Cue[] {
       ? drops.find((e) => e.bar >= s.bar && e.bar < nextBar)?.index
       : repeats ? count : undefined;
     const head = s.label.toUpperCase() + (number === undefined ? "" : ` ${number}`);
-    return { kind: "section", head, bar: s.bar, time: s.start };
+    return { kind: "section", head, bar: s.bar, time: barTime(grid, s.bar) };
   });
 }
 

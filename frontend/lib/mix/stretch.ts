@@ -6,8 +6,9 @@
  * stems stay aligned with each other to the sample. Each handover looks for the spot where the waveform best carries on.
  * Sound that is exactly opposite in the left and right channel cancels in that sum, so it gets no say.
  *
- * Attacks are protected. An onset is played once, unbroken, and at exactly its moment on the new timeline: a handover
- * is forced just before it, and no other piece may run into it or go back over it.
+ * Attacks are protected. They are looked for in the sum too, or only in the channels the caller names. An onset is
+ * played once, unbroken, and at exactly its moment on the new timeline: a handover is forced just before it, and no
+ * other piece may run into it or go back over it.
  *
  * Runs inside an AudioWorklet: `process` allocates nothing. That is also why working values with fractions are fields
  * here and not arguments. A JavaScript engine puts a fractional number on the heap to hand it from function to function.
@@ -22,6 +23,16 @@ const ONSETS = 64;                 // onsets waiting to be played
 const silence = (_at: number, _frames: number, into: Float32Array[]): void => {
   for (const channel of into) channel.fill(0);
 };
+
+export interface StretcherOptions {
+  channels: number;
+  sampleRate: number;
+  /**
+   * Channels that onsets are read from, such as [0, 1] for the drums. Without it, all of them, and then a loud bass or
+   * voice hides many drum hits. The splice points are shared by all channels either way.
+   */
+  onsetChannels?: readonly number[];
+}
 
 export class StemStretcher {
   /** Read `frames` source frames starting at `at` into `into`; silence outside the song. */
@@ -42,6 +53,9 @@ export class StemStretcher {
 
   readonly #ring: Float32Array[];
   readonly #sum = new Float32Array(SIZE);
+  readonly #onsetChannels: readonly number[];
+  readonly #hits: Float32Array;    // where onsets are looked for: the sum of the onset channels
+  readonly #sudden: number;        // how many times the usual energy makes an onset
   readonly #low = new Float32Array(SIZE / COARSE);
   readonly #scratch: Float32Array[];
   readonly #slope: Float32Array;   // fade curve for #fade
@@ -70,9 +84,14 @@ export class StemStretcher {
   readonly #edge = new Float64Array(12);
   #block = 0;
 
-  constructor({ channels, sampleRate }: { channels: number; sampleRate: number }) {
+  constructor({ channels, sampleRate, onsetChannels = [] }: StretcherOptions) {
     const ms = (t: number): number => Math.round(t * sampleRate / 1000);
+    if (onsetChannels.some((c) => !Number.isInteger(c) || c < 0 || c >= channels)) throw new RangeError("No such onset channel");
     this.#channels = channels;
+    this.#onsetChannels = onsetChannels;
+    this.#hits = onsetChannels.length ? new Float32Array(SIZE) : this.#sum;
+    // One cycle of a bass note rises and falls by itself, so a full mix needs a coarser measure than drums do.
+    this.#sudden = onsetChannels.length ? 2.5 : 6;
     this.#piece = ms(40);
     this.#fade = ms(10);
     this.#search = ms(13);         // 26 ms in all, one full wave at 40 Hz
@@ -115,11 +134,24 @@ export class StemStretcher {
     this.#filled = (Math.floor((frame - this.#piece - 2 * this.#search) / FETCH) - this.#energy.length) * FETCH;
   }
 
+  /**
+   * Reads ahead after a seek, at most `blocks` blocks of 128 frames per call, and returns true when there is nothing
+   * left to read. Without it the first `process` reads about 75 blocks at once, which can take longer than it has.
+   */
+  prepare(blocks = Infinity): boolean {
+    for (let i = 0; i < blocks && this.#short; i++) this.#fetch();
+    return !this.#short;
+  }
+
+  get #short(): boolean {
+    return this.#filled < Math.max(this.#ideal, this.#read) + this.#ahead;
+  }
+
   /** Write `frames` frames to every channel of `out`. `ratio` > 1 plays faster, from 0.5 to 2. */
   process(out: Float32Array[], frames: number, ratio: number): void {
     this.#speed = Number.isNaN(ratio) ? 1 : Math.min(2, Math.max(0.5, ratio));
     for (let done = 0; done < frames;) {
-      while (this.#filled < Math.max(this.#ideal, this.#read) + this.#ahead) this.#fetch();
+      while (this.#short) this.#fetch();
       const fading = this.#slopeNow.length - this.#faded;
       const until = fading > 0 ? fading : this.#decide();
       const count = Math.min(frames - done, FETCH, until);
@@ -241,6 +273,13 @@ export class StemStretcher {
         sum[start + i] += from[i];
       }
     }
+    if (this.#hits !== sum) {
+      for (let i = 0; i < FETCH; i++) this.#hits[start + i] = 0;
+      for (let c = 0; c < this.#onsetChannels.length; c++) {
+        const from = scratch[this.#onsetChannels[c]];
+        for (let i = 0; i < FETCH; i++) this.#hits[start + i] += from[i];
+      }
+    }
     for (let i = 0; i < FETCH; i += COARSE) {
       this.#low[(start + i) / COARSE] = sum[start + i] + sum[start + i + 1] + sum[start + i + 2] + sum[start + i + 3];
     }
@@ -250,11 +289,11 @@ export class StemStretcher {
 
   /** An onset is a block with far more energy than the 35 ms before it, in the signal or in its high end. */
   #detect(at: number): void {
-    const sum = this.#sum, blocks = this.#energy.length;
+    const hits = this.#hits, blocks = this.#energy.length;
     let energy = 0, edge = 0, peak = 0;
-    let last = sum[(at - 1) & MASK];
+    let last = hits[(at - 1) & MASK];
     for (let i = 0; i < FETCH; i++) {
-      const x = sum[(at + i) & MASK], step = x - last;
+      const x = hits[(at + i) & MASK], step = x - last;
       energy += x * x;
       edge += step * step;
       peak = Math.max(peak, Math.abs(step));
@@ -267,12 +306,12 @@ export class StemStretcher {
     this.#block = (this.#block + 1) % blocks;
     // -60 dB below full scale nothing counts as an attack.
     const floor = FETCH * 1e-6;
-    if (energy < 6 * usual / blocks + floor && edge < 6 * usualEdge / blocks + floor) return;
+    if (energy < this.#sudden * usual / blocks + floor && edge < this.#sudden * usualEdge / blocks + floor) return;
 
     // The attack begins where the signal first moves at a good part of the block's fastest pace.
     let i = 0;
-    for (last = sum[(at - 1) & MASK]; i < FETCH - 1; i++) {
-      const x = sum[(at + i) & MASK];
+    for (last = hits[(at - 1) & MASK]; i < FETCH - 1; i++) {
+      const x = hits[(at + i) & MASK];
       if (Math.abs(x - last) >= peak / 4) break;
       last = x;
     }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Grid } from "../../engine/types.ts";
 import { barTime } from "../grid.ts";
-import { rekordboxXml, tempoNodes } from "../rekordbox.ts";
+import { memoryCues, rekordboxXml, tempoNodes } from "../rekordbox.ts";
 import type { ExportSong } from "../types.ts";
 import { AWKWARD, child, find, makeGrid, makeSong, parseXml } from "./support.ts";
 import type { Shape, XmlNode } from "./support.ts";
@@ -51,15 +51,29 @@ test("Location is a percent-encoded file URL", () => {
   }
 });
 
-test("a steady grid is one TEMPO node on the grid", () => {
-  const shapes: Shape[] = [
-    {}, { beatsPerBar: 3, bpm: 171.3 }, { pickup: 3, firstBeat: 0.012 }, { pickup: 1, beatsPerBar: 3 }, { bpm: 87.654, firstBeat: 1.9 },
-  ];
+test("a steady grid is one TEMPO node when hundredths of a BPM can hold its tempo", () => {
+  const shapes: Shape[] = [{}, { beatsPerBar: 3, bpm: 171.3 }, { pickup: 3, firstBeat: 0.012 }, { pickup: 1, beatsPerBar: 3 }, { bpm: 87.65, firstBeat: 1.9 }];
   for (const shape of shapes) {
     const song = makeSong(shape);
     assert.equal(find(read(song), "TEMPO").length, 1);
-    assertDownbeats(song.analysis.grid, song, 0.002);
+    assertDownbeats(song.analysis.grid, song, 0.001);
   }
+});
+
+test("a steady grid between hundredths starts again before the rounding shows", () => {
+  for (const shape of [{ bpm: 83.4567, bars: 60 }, { bpm: 127.995 }, { bpm: 171.335, beatsPerBar: 3, pickup: 2 }] satisfies Shape[]) {
+    const song = makeSong(shape);
+    const nodes = find(read(song), "TEMPO");
+    assert.ok(nodes.length > 1 && nodes.length < 12, `${nodes.length} nodes`);
+    for (const node of nodes) assert.match(node.attributes.Bpm, /^\d+\.\d\d$/);
+    assertDownbeats(song.analysis.grid, song, 0.0035);        // 3 ms, and Inizio is written in whole milliseconds
+  }
+});
+
+test("scatter of a millisecond or two does not break up a steady grid", () => {
+  const song = makeSong();
+  song.analysis.grid.beats = song.analysis.grid.beats.map((t, i) => t + 0.002 * Math.sin(i * 7.3));
+  assert.equal(find(read(song), "TEMPO").length, 1);
 });
 
 test("Battito counts the pickup, Metro follows the bar", () => {
@@ -134,6 +148,34 @@ test("at most eight hot cues, drops kept before vocal entries", () => {
   const hot = find(read(song), "POSITION_MARK").filter((m) => m.attributes.Num !== "-1").map((m) => m.attributes.Name);
   assert.deepEqual(hot, ["DROP 1 · BAR 2", "DROP 2 · BAR 4", "DROP 3 · BAR 6", "DROP 4 · BAR 8", "DROP 5 · BAR 10",
     "DROP 6 · BAR 12", "VOCAL 1 · BAR 1", "VOCAL 2 · BAR 3"]);
+});
+
+test("at most ten memory cues, chosen by use", () => {
+  const song = makeSong();
+  const labels = ["intro", "verse", "build", "drop", "breakdown", "verse", "build", "drop", "breakdown", "verse", "bridge", "build", "drop", "outro"] as const;
+  song.analysis.sections = labels.map((label, i) => ({ start: 0, end: 0, bar: i * 8, label, confidence: 1 }));
+  const [vocal, drop] = song.analysis.events;
+  song.analysis.events = [{ ...vocal, bar: 8, time: 1, index: 1 }, { ...drop, bar: 24, time: 2, index: 1 }, { ...drop, bar: 56, time: 3, index: 2 }];
+  const memory = find(read(song), "POSITION_MARK").filter((m) => m.attributes.Num === "-1").map((m) => m.attributes.Name);
+  // Left out: verse 1, drop 1 and drop 2, which have hot cues, and the outro as the last of the least useful.
+  assert.deepEqual(memory, ["INTRO · BAR 1", "BUILD 1 · BAR 17", "BREAKDOWN 1 · BAR 33", "VERSE 2 · BAR 41", "BUILD 2 · BAR 49",
+    "BREAKDOWN 2 · BAR 65", "VERSE 3 · BAR 73", "BRIDGE · BAR 81", "BUILD 3 · BAR 89", "DROP · BAR 97"]);
+});
+
+test("vocal entries without a hot cue slot become memory cues", () => {
+  const song = makeSong();
+  const [vocal] = song.analysis.events;
+  song.analysis.events = Array.from({ length: 10 }, (_, i) => ({ ...vocal, index: i + 1, bar: 3 + i * 10, time: i }));
+  const memory = memoryCues(song.analysis);
+  assert.equal(memory.length, 10);
+  assert.deepEqual(memory.filter((c) => c.kind === "vocal").map((c) => c.head), ["VOCAL 9", "VOCAL 10"]);
+});
+
+test("the first section cue waits for bar 1", () => {
+  const song = makeSong({ firstBeat: 1.098 });
+  song.analysis.sections[0].start = 0;
+  const first = find(read(song), "POSITION_MARK").find((m) => m.attributes.Name.startsWith("INTRO"));
+  assert.equal(first?.attributes.Start, "1.098");
 });
 
 test("a drop section never contradicts its drop event", () => {
