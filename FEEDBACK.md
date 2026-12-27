@@ -7,8 +7,14 @@ Tested on Windows 11, Node 24.14.0, against the real engine. Every number below 
 Merged. All 142 TypeScript tests pass, types and lint are clean. Python: 46 of 47 pass, none skipped, now that `ffprobe`
 is here. The one failure is in the test, see F3.
 
-**Nobody has listened to the stretcher yet.** I have no ears, so what follows is measured. The clips for a person to
-judge are made, and the owner has them. Their verdict will be added here when there is one.
+**The owner has listened**, to four songs at 0.92 and 1.06, drums and voice alone, each after its original:
+
+- Drums: clean. The double hits of F1 did not stand out to them, so F1 can wait.
+- Voice: "needs some work". **F2 comes first.**
+- They also heard a saxophone in the voice of the last song. That is the splitter's mistake, not yours: the stretcher
+  plays only what is in the stem. How much of the rest is the stem and how much the stretching is still open.
+
+Everything else below is measured, not heard.
 
 Method: 20 s from each of four real songs with drums and singing, split by the real engine. All eight channels go through the
 deck's stretcher together, then one layer is judged alone. Two pairs of extra channels carry the reading position and its
