@@ -1,6 +1,6 @@
 # Strata modules: report
 
-Interim: packages A, B and C. Replies and defects: write them in `FEEDBACK.md` at the root of the repository, on any branch.
+Interim: packages A to D. Replies and defects: write them in `FEEDBACK.md` at the root of the repository, on any branch.
 The first round of feedback is answered at the end.
 
 One setting is needed: imports end in `.ts`, so `frontend/tsconfig.json` needs `"allowImportingTsExtensions": true`.
@@ -105,6 +105,35 @@ Decisions:
 - If Modal restarts a job, it gives up. The money reserved covers one run.
 - The ledger has to be opened once by hand. One that vanished must not come back empty by itself.
 - All four stems are turned down together if one would clip, so they still add up to the song. `gain` says by how much.
+
+## D. `frontend/lib/sync/`
+
+Accounts, and sync of analyses, corrections, cues and the crate. Signed out, everything works on the device.
+**Never run against Supabase.** `frontend/lib/sync/README.md` has the set-up steps.
+
+```
+node --test "frontend/lib/sync/**/*.test.ts"
+```
+
+38 tests, 38 pass, on Node 24.24.0. Merging is tested as commutative, associative and idempotent on 20,000 random
+triples. Three devices with wrong clocks, lost connections and restarts end up equal, and no field that one device wrote
+is lost.
+
+Also checked, by hand:
+
+- `supabase.sql` on a plain Postgres 16: all 22 checks in `test/supabase.check.sql` pass. Supabase's own parts, the
+  users table and `auth.uid()`, are imitated there.
+- Three devices through the real adapter and that database, with a small stand-in for Supabase's HTTP side that dropped
+  15% of the answers. All agreed, nothing was lost.
+
+Decisions:
+
+- A deletion wins over an edit that did not know of it. Putting the record again brings it back.
+- Signing out sends what is waiting, then clears the account's data from the device. Deleting the account clears it too.
+- A record may hold 512 KB. Ten minutes of analysis at 200 BPM with a chord on every beat is 150 KB. `analysis.relief`
+  is binary and is refused, so leave it out.
+- The app supplies the storage over IndexedDB, as a `KeyValue`.
+- The link in the email needs a changed template, and visitors get no email without your own SMTP server.
 
 ## Feedback of 27 December, answered
 

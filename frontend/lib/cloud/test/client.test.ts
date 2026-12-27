@@ -149,7 +149,7 @@ test("cancelling at any step stops at once and clears the server", async () => {
     server.script[step] = [never];
     server.onRequest = (kind) => { if (kind === step) control.abort(); };
     await assert.rejects(cloud.split(song, { signal: control.signal }), fails("cancelled", /^Cancelled\.$/));
-    if (step !== "GET /") while (server.log.at(-1)!.method !== "DELETE") await new Promise((r) => setTimeout(r, 2));
+    if (step !== "GET /") await server.until("DELETE job");
     assert.equal(server.log.slice(before).filter((r) => r.method !== "DELETE").at(-1)!.path.length > 1, step !== "GET /");
     server.script[step] = intact;
   }
