@@ -8,10 +8,14 @@ type Raw = SectionLabel | "start" | "end";
 /** Harmonix order, from the model's own source. */
 export const POP: Raw[] = ["start", "end", "intro", "outro", "breakdown", "bridge", "inst", "solo", "verse", "chorus"];
 /**
- * Raveform order. The authors have not published it; it was recovered by engine/tests/labels.mts from how
- * each output behaves on real tracks (position in the song, drum and bass level, what follows what).
+ * Raveform order: start, end, intro, outro, alt-intro, alt-outro, breakdown, buildup, cooldown, bridge, drop.
+ * The authors published the weights but not this order. engine/tests/labels.mts recovers it from how each
+ * output behaves on real tracks: 10 leads where drums and bass are loudest, 6 where they are missing, 7 after
+ * the intro, 8 late in the song with drums and bass but no melody, and 9 almost never (54 of 15,000 segments
+ * in the dataset are bridges). The two "alt" labels are intros and outros carried by drums. A cooldown keeps
+ * the groove without the lead, which is what INST means on the deck.
  */
-export const EDM: Raw[] = ["start", "end", "intro", "outro", "build", "breakdown", "drop", "breakdown", "bridge", "intro", "outro"];
+export const EDM: Raw[] = ["start", "end", "intro", "outro", "intro", "outro", "breakdown", "build", "inst", "bridge", "drop"];
 
 export interface StructureOutput {
   beat: Float32Array;
