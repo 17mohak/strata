@@ -1,6 +1,6 @@
 # Strata modules: report
 
-Interim: packages A and B. Replies and defects: write them in `FEEDBACK.md` at the root of the repository, on any branch.
+Interim: packages A, B and C. Replies and defects: write them in `FEEDBACK.md` at the root of the repository, on any branch.
 
 One setting is needed: imports end in `.ts`, so `frontend/tsconfig.json` needs `"allowImportingTsExtensions": true`.
 With that flag the code passes the repository's own compiler options and ESLint rules.
@@ -71,7 +71,41 @@ Decisions:
 - A candidate's score is a weighted mean: landing on a section start 3, section edges that meet 4, bars in the same kind
   of section 2, length of the overlap 1. These weights are a judgement, not a measurement.
 - A plan does not look at clashes. Run `findClashes` on each plan to rank by them.
-- Severity is the quieter clashing part against the louder of the two full mixes, as amplitude. Real vocals sit well
-  below the mix, so expect values around 0.2 to 0.6 and not 1. (Inferred from the formula, not measured on songs.)
+- Severity is the quieter clashing part against the louder of the two full mixes, as amplitude. It reaches 1 only when
+  that part is the whole mix. Not tried on real songs.
 - 9B counts as "far" from 8A, because the contract has four relations. `sharedNotes` shows that it is mild: 6 of 7.
 - A steady grid is read as one straight line, so rounded beat times do not make the speed flutter.
+
+## C. `cloud/` and `frontend/lib/cloud/`
+
+Splits a song on a rented GPU for devices that cannot do it themselves. **Never run on Modal.** `cloud/README.md` has the
+owner's steps and the five assumptions that only a real run can settle.
+
+```
+python -m pip install fastapi==0.169.0 httpx
+python -m unittest discover -s cloud/tests -t .
+node --test "frontend/lib/cloud/**/*.test.ts"
+```
+
+47 Python tests pass on 3.12 and 3.13 with ffmpeg, Modal replaced by a stand-in. 16 client tests pass on Node 24.24.0.
+
+Also checked, by hand:
+
+- The client against the Python service under uvicorn on one machine, with a copy of the song in place of HTDemucs:
+  split, refusals, cancel, hourly limit. Nothing was left on disk.
+- `separate()` with demucs 4.1.0 on a CPU, using a small untrained HTDemucs. The real weights could not be fetched here.
+- The modal 1.7.1 client accepts the definitions in `app.py`, without an account.
+
+Never run: the browser upload path (XMLHttpRequest) was tested with a stand-in, not in a browser.
+
+How to use it: `new CloudSplitter({ url })`, then `state()` for a state with its text, and
+`split(file, { signal, onProgress })` for four FLAC blobs and a `gain`. It throws only `CloudError`, whose message is
+ready to show.
+
+Decisions:
+
+- The client picks the job ID, so a repeated request cannot start or charge a second job.
+- A job reserves 720 s (about $0.14) and is charged for what it used. A job that dies is charged in full.
+- If Modal restarts a job, it gives up. The money reserved covers one run.
+- The ledger has to be opened once by hand. One that vanished must not come back empty by itself.
+- All four stems are turned down together if one would clip, so they still add up to the song. `gain` says by how much.
