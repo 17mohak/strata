@@ -4,7 +4,7 @@
  *  - copies the onnxruntime WASM next to it, so nothing is fetched from a CDN
  *  - copies model files from the engine's work folder if they are there
  */
-import { build } from "esbuild";
+import { build, context } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,11 +12,14 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const at = (...p) => path.join(root, ...p);
 
-await build({
+const worklet = {
   entryPoints: [at("lib/audio/deck.worklet.ts")],
   outfile: at("public/worklets/deck.js"),
   bundle: true, format: "esm", target: "es2022", minify: true, logLevel: "warning",
-});
+};
+// `--watch` keeps it fresh next to `next dev`: Next does not know this file, and an old deck fails silently
+if (process.argv.includes("--watch")) await (await context(worklet)).watch();
+else await build(worklet);
 
 fs.mkdirSync(at("public/ort"), { recursive: true });
 const dist = at("node_modules/onnxruntime-web/dist");

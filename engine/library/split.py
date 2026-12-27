@@ -1,7 +1,9 @@
-"""Split the library clips on an NVIDIA GPU: split.py [--watch]. Offline work only; the app never runs this.
+"""Split and fingerprint the library clips on an NVIDIA GPU: split.py [--watch]. Offline work only; the app never runs this.
 
 Takes the middle 21.8 s of each clip (three model windows) and writes mono int16 layers, drums, bass, other and
-vocals one after another, to work/library/stems/<id>.s16. embed.mts turns them into fingerprints and deletes them.
+vocals one after another, to work/library/stems/<id>.s16, and four CLAP embeddings to work/library/dna/<id>.f32.
+embed.mts then finds tempo and key with the shipping engine and deletes the audio. The fingerprint follows
+frontend/lib/engine/dna.ts step by step: same windows, same model, same averaging. check() compares the two.
 """
 import sys
 import time
@@ -10,15 +12,51 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 import torch
+import torchaudio
 from demucs.pretrained import get_model
+from transformers import ClapModel
 
 WORK = Path(__file__).resolve().parent.parent / "work" / "library"
 SEG, STEP = 343980, int(343980 * 0.9)
 LEN = SEG + 2 * STEP
-for d in ("stems", "seen"):
+for d in ("stems", "seen", "dna"):
     (WORK / d).mkdir(exist_ok=True)
 model = get_model("htdemucs").models[0].eval().cuda()
 ramp = torch.minimum(torch.arange(1, SEG + 1), torch.arange(SEG, 0, -1)).float().cuda() / (SEG / 2)
+clap = ClapModel.from_pretrained("laion/clap-htsat-unfused").eval().cuda()
+up = torchaudio.transforms.Resample(44100, 48000, lowpass_filter_width=16).cuda()
+fbank = torchaudio.functional.melscale_fbanks(513, 50.0, 14000.0, 64, 48000, norm="slaney", mel_scale="slaney").cuda()
+hann = torch.hann_window(1024).cuda()
+
+
+def fingerprint(y, windows=2):
+    """(4, samples) at 44.1 kHz -> (4, 512); zeros where a layer is not really there"""
+    secs = y.shape[1] // 44100
+    e = y[:, : secs * 44100].reshape(4, secs, 44100).pow(2).mean(2).cpu().numpy()
+    picks, rms = [], []
+    for k in range(4):
+        c = np.concatenate([[0], np.cumsum(e[k])])
+        free, starts = set(range(max(1, secs - 9))), []
+        while free and len(starts) < windows:
+            s = max(sorted(free), key=lambda s: c[min(secs, s + 10)] - c[s])
+            if not starts:
+                rms.append(((c[min(secs, s + 10)] - c[s]) / min(secs, 10)) ** 0.5)
+            starts.append(s)
+            free -= {f for f in free if abs(f - s) < 10}
+        picks.append(starts)
+    top, out = max(*rms, 1e-6), torch.zeros(4, 512, device="cuda")
+    jobs = [(k, s) for k in range(4) if rms[k] > top * 0.02 for s in picks[k]]
+    x = up(torch.stack([y[k, s * 44100 : (s + 10) * 44100] for k, s in jobs]))[:, :480000]
+    x = torch.nn.functional.pad(x, (0, 480000 - x.shape[1]))
+    spec = torch.stft(x, 1024, 480, window=hann, center=True, pad_mode="reflect", return_complex=True).abs().pow(2)
+    mel = 10 * torch.log10(torch.clamp(spec.transpose(1, 2) @ fbank, min=1e-10))
+    v = clap.get_audio_features(input_features=mel[:, None], is_longer=torch.zeros(len(jobs), 1, dtype=torch.bool, device="cuda"))
+    v = torch.nn.functional.normalize(v if isinstance(v, torch.Tensor) else v.pooler_output, dim=1)
+    for (k, _), e_ in zip(jobs, v):
+        out[k] += e_
+    return torch.nn.functional.normalize(out, dim=1)
+
+
 idle, n, t0 = 0, 0, time.time()
 while True:
     todo = [f for f in sorted((WORK / "audio").glob("*.mp3")) if not (WORK / "seen" / f.stem).exists()]
@@ -54,6 +92,8 @@ while True:
             acc[..., s : s + SEG] += y[k] * ramp
             w[s : s + SEG] += ramp
         y = ((acc / w).mean(1) * mix.std() + mix.mean() / 4).clamp(-1, 1)
+        with torch.no_grad():
+            fingerprint(y).cpu().numpy().astype("<f4").tofile(WORK / "dna" / f"{f.stem}.f32")
         tmp = WORK / "stems" / f"{f.stem}.part"
         (y * 32767).round().short().cpu().numpy().astype("<i2").tofile(tmp)
         tmp.rename(WORK / "stems" / f"{f.stem}.s16")

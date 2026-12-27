@@ -35,7 +35,7 @@ export function Screen() {
       }
       stage.current = st;
       setRecordSource({ stage: st, overlay: over.current! });
-      if (showFps) (window as unknown as { stage: Stage }).stage = st;
+      if (showFps) Object.assign(window, { stage: st, strata: { controls, deck } }); // handles for testing by hand
       st.onFrame = (v) => {
         overlay.current!.draw(v);
         // the caption: the latest moment, for as long as four bars after it

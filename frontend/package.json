@@ -3,8 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/prepare.mjs",
-    "dev": "next dev",
+    "dev": "node scripts/dev.mjs --watch",
     "prebuild": "node scripts/prepare.mjs",
     "build": "next build",
     "start": "next start",
