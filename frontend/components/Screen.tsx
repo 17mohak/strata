@@ -7,6 +7,7 @@ import type { Stage } from "@/lib/screen/stage";
 import { controls, deck } from "@/lib/state/deck";
 import { useStore } from "@/lib/state/store";
 import { clock, dryLine, whyLine } from "@/lib/text";
+import { setRecordSource } from "@/lib/work/record";
 import { mono } from "./Jog";
 
 /** The glass. Holds the WebGL stage, the text overlay, and every gesture made on the picture. */
@@ -33,6 +34,7 @@ export function Screen() {
         return setFailed(true);
       }
       stage.current = st;
+      setRecordSource({ stage: st, overlay: over.current! });
       if (showFps) (window as unknown as { stage: Stage }).stage = st;
       st.onFrame = (v) => {
         overlay.current!.draw(v);
@@ -51,6 +53,7 @@ export function Screen() {
       live = false;
       st?.dispose();
       stage.current = null;
+      setRecordSource(null);
     };
   }, []);
 

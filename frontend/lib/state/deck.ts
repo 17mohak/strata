@@ -29,6 +29,8 @@ export interface Song {
   artist: string;
   source: "demo" | "file";
   demo?: Demo;
+  /** the file as it was opened, for exports that point back at it */
+  fileName?: string;
   duration: number;
 }
 export interface Strip {
@@ -175,7 +177,7 @@ class Controls {
     const signal = this.reset(), job = this.job;
     const name = file.name.replace(/\.[^.]+$/, "").replace(/_/g, " ");
     const [artist, title] = name.includes(" - ") ? [name.split(" - ")[0], name.split(" - ").slice(1).join(" - ")] : ["", name];
-    deck.set({ song: { id: `file-${job}`, title, artist, source: "file", duration: 0 }, work: { text: "Reading the file", progress: null, eta: null, device: null } });
+    deck.set({ song: { id: `file-${job}`, title, artist, source: "file", fileName: file.name, duration: 0 }, work: { text: "Reading the file", progress: null, eta: null, device: null } });
     let buffer: AudioBuffer;
     try {
       buffer = await this.player.ctx.decodeAudioData(await file.arrayBuffer());
@@ -269,6 +271,14 @@ class Controls {
     this.sound("toggle");
     deck.set({ phase: "solid", strips: freshStrips(), fly: false });
     this.applyMix(120);
+  }
+
+  /** Back to one block at once, without the mechanics; used before recording the split. */
+  toSolid() {
+    if (deck.get().playing) this.toggle();
+    this.setLoop(null);
+    deck.set({ phase: "solid", strips: freshStrips(), fly: false, view: "deck", drawer: false });
+    this.applyMix(5);
   }
 
   // ------------------------------------------------------------ transport

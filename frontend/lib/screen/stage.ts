@@ -83,6 +83,12 @@ export class Stage {
   window: [number, number] | null = null;
   view: View;
   onFrame: (v: View, dt: number) => void = () => {};
+  private taps = new Set<() => void>();
+  /** Run something right after each frame is drawn, while the picture is still readable. */
+  tap(f: () => void): () => void {
+    this.taps.add(f);
+    return () => void this.taps.delete(f);
+  }
   /** milliseconds of page work per frame, smoothed; shown by the ?fps switch */
   cost = 0;
   fps = 60;
@@ -313,6 +319,7 @@ export class Stage {
 
     Object.assign(this.view, { t0, t1, play, section, open, fly });
     this.onFrame(this.view, dt);
+    for (const f of this.taps) f();
     this.cost += (performance.now() - begun - this.cost) * 0.05;
   };
 

@@ -3,7 +3,7 @@ import { barLevels, findEvents, frameEnergy, type BarLevels } from "./events.ts"
 import { chordInput, mixDown, structureInput } from "./features.ts";
 import { chordProbabilities, findChords, findKey, keyFeatures } from "./harmony.ts";
 import { KEY_MODEL } from "./keymodel.ts";
-import { findGrid } from "./metre.ts";
+import { alignToAttacks, findGrid } from "./metre.ts";
 import { makeRelief } from "./relief.ts";
 import { findSections, type StructureOutput } from "./sections.ts";
 import { BANDS } from "./spectrogram.ts";
@@ -27,7 +27,7 @@ export async function analyse(stems: Record<Stem, Float32Array>, models: Models,
   onStep("Listening for beats and sections");
   const { data: spec, frames } = structureInput(stems);
   const out = (await models.structure.run({ spec: { data: spec, dims: [1, 4, frames, BANDS] } })) as unknown as StructureOutput;
-  const grid = findGrid(out.beat, out.downbeat, duration);
+  const grid = alignToAttacks(findGrid(out.beat, out.downbeat, duration), stems.drums);
   onStep("Reading chords and key");
   const cqt = chordInput(mixDown(stems, ["bass", "other", "vocals"]));
   const { logits } = await models.chords.run({ cqt: { data: cqt.data, dims: [cqt.windows, 108, 144] } });

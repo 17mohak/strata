@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Offline separation queue for the discrete GPU: demo picks, then RWC, then a fixed random 200 of GiantSteps.
+# Offline separation for the benchmarks. The GPU splits songs without pause while one CPU process turns
+# finished stems into features and frees the disk. Nothing else heavy should run: the chips share one power budget.
+#   queue.sh rwc | giantsteps
 cd "$(dirname "$0")/.."
-py=.venv-cuda/Scripts/python.exe
-js="node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node/features.mts"
-$py datasets/separate_cuda.py work/demos/pick work/demos/stems 2>&1 | grep -E "finished|rror"
-$js work/demos/stems work/demos/features
-for round in 1 2 3 4 5 6 7 8 9 10; do # in rounds, so raw stems never pile up on disk
-  $py datasets/separate_cuda.py work/rwc/audio work/rwc/stems 10 2>&1 | grep -E "finished|rror"
-  $js work/rwc/stems work/rwc/features --delete
-done
-echo "rwc done"
+set=$1
+( node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON node/features.mts work/$set/stems work/$set/features --watch --delete ) &
+watcher=$!
+.venv-cuda/Scripts/python.exe datasets/separate_cuda.py work/$set/${2:-audio} work/$set/stems 2>&1 | grep -E "real time|rror"
+wait $watcher
+echo "$set: $(ls work/$set/features/*.spec.f16 | wc -l) songs ready"

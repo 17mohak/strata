@@ -32,7 +32,7 @@ while (true) {
     n++;
   }
   if (ready.length) idle = 0;
-  else if (!args.includes("--watch") || ++idle > 60) break;
+  else if (!args.includes("--watch") || ++idle > 14) break;
   await new Promise((r) => setTimeout(r, 5000));
 }
 console.log("features for", n, "songs");

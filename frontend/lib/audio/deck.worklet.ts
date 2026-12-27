@@ -100,6 +100,12 @@ class Deck extends AudioWorkletProcessor {
       case "turn":
         this.hand = m.rate;
         break;
+      case "read": {
+        const cut = (x: Int16Array | null) => (x ? x.slice(m.from, m.to) : new Int16Array(m.to - m.from));
+        const left = cut(this.left[m.slot]), right = cut(this.right[m.slot]);
+        this.port.postMessage({ type: "audio", id: m.id, left, right } satisfies FromDeck, [left.buffer, right.buffer]);
+        break;
+      }
       case "meters":
         this.shared = new Float32Array(m.buffer);
         break;

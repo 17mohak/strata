@@ -215,6 +215,37 @@ export function findGrid(beatLogits: Float32Array, downLogits: Float32Array, dur
   };
 }
 
+/**
+ * Slide a steady grid onto the drum attacks. The model hears beats in 10 ms frames; the attack itself can be
+ * placed to about a millisecond. Only moves the grid when the drums agree with each other about where to.
+ */
+export function alignToAttacks(grid: Grid, drums: Float32Array, sampleRate = 44100): Grid {
+  if (!grid.steady) return grid;
+  const H = 44, ms = H / (sampleRate / 1000), n = Math.floor(drums.length / H);
+  const e = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let k = i * H; k < (i + 1) * H; k++) s += drums[k] * drums[k];
+    e[i] = Math.log10(s / H + 1e-5);
+  }
+  const offsets: number[] = [];
+  for (const t of grid.beats) {
+    const c = Math.round((t * 1000) / ms);
+    let rise = 0, at = 0;
+    for (let i = Math.max(4, c - 25); i <= Math.min(n - 3, c + 25); i++) {
+      const r = (e[i] + e[i + 1] + e[i + 2]) / 3 - (e[i - 1] + e[i - 2] + e[i - 3] + e[i - 4]) / 4;
+      if (r > rise) [rise, at] = [r, i];
+    }
+    if (rise > 0.8) offsets.push(at * ms - t * 1000);
+  }
+  if (offsets.length < 24) return grid;
+  offsets.sort((a, b) => a - b);
+  const q = (p: number) => offsets[Math.floor(p * (offsets.length - 1))];
+  const shift = q(0.5);
+  if (q(0.75) - q(0.25) > 6 || Math.abs(shift) > 15) return grid;
+  return { ...grid, beats: grid.beats.map((t) => Math.max(0, t + shift / 1000)) };
+}
+
 /** Start time of bar b; bars before the first or after the last downbeat are extrapolated. */
 export function barTime(grid: Grid, bar: number): number {
   const d = grid.downbeats, n = d.length;

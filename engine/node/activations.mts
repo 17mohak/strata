@@ -9,7 +9,7 @@ export const readF16 = (f: string): Float32Array => {
   const b = fs.readFileSync(f);
   return Float32Array.from(new F16(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
 };
-const structure = await loadModel(name, "cpu", 8), chords = await loadModel("chords", "cpu", 8);
+const structure = await loadModel(name, "cpu", 4), chords = await loadModel("chords", "cpu", 4);
 const ids = fs.readdirSync(dir).filter((f) => f.endsWith(".spec.f16")).map((f) => f.replace(".spec.f16", ""));
 const f16 = (a: ArrayLike<number>) => Buffer.from(new F16(a).buffer);
 let n = 0, ms = 0, audio = 0;

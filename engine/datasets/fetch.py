@@ -92,6 +92,30 @@ def giantsteps():
     print("giantsteps", len(list((root / "audio").iterdir())), "of", len(md5), "failed", len(fails), flush=True)
 
 
+def gsmtg():
+    """GiantSteps-MTG key set: training data for our key model. No song overlaps the GiantSteps test set."""
+    root = WORK / "gsmtg"
+    if not root.exists():
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/GiantSteps/giantsteps-mtg-key-dataset", str(root)], check=True)
+    (root / "audio").mkdir(exist_ok=True)
+
+    def get(f):
+        name = f.name.removesuffix(".md5") + ".mp3"
+        out = root / "audio" / name
+        if out.exists():
+            return
+        try:
+            r = requests.get("https://www.cp.jku.at/datasets/giantsteps/mtg_key_backup/" + name, timeout=40)
+            if r.ok and hashlib.md5(r.content).hexdigest() == f.read_text().split()[0]:
+                out.write_bytes(r.content)
+        except requests.RequestException:
+            pass
+
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(get, sorted((root / "md5").glob("*.md5"))))
+    print("gsmtg", len(list((root / "audio").iterdir())), flush=True)
+
+
 def demos():
     ids = {f"{int(i):06d}.mp3" for i in json.loads((WORK / "demo_candidates.json").read_text())}
     pull_zip(FMA_FULL, lambda n: Path(n).name in ids, WORK / "demos" / "mp3")
@@ -99,4 +123,4 @@ def demos():
 
 if __name__ == "__main__":
     for name in sys.argv[1:]:
-        {"rwc": rwc, "giantsteps": giantsteps, "demos": demos}[name]()
+        {"rwc": rwc, "giantsteps": giantsteps, "demos": demos, "gsmtg": gsmtg}[name]()
