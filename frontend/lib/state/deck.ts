@@ -140,9 +140,9 @@ class Controls {
   get player(): Player {
     if (!this._player) {
       this._player = new Player();
-      this._player.master(deck.get().master);
+      this._player.master(taper(deck.get().master));
       this._player.onEnded = () => deck.set({ playing: false });
-      this._clicks = new Clicks(this._player.ctx);
+      this._clicks = new Clicks(this._player.quick);
       this._clicks.quiet = () => deck.get().playing;
     }
     return this._player;

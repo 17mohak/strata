@@ -4,6 +4,8 @@ import { SAMPLE_RATE, STEMS, type Stem, type Stereo } from "../engine/types.ts";
 /** Page-side handle on the audio thread. Reads are cheap enough to call every frame. */
 export class Player {
   readonly ctx: AudioContext;
+  /** for the short sounds of the keys, which must answer at once and may drop out */
+  readonly quick: AudioContext;
   private node: AudioWorkletNode | null = null;
   private meters: Float32Array<ArrayBufferLike> = new Float32Array(METER.size);
   private queue: { m: ToDeck; t: Transferable[] }[] = [];
@@ -13,7 +15,9 @@ export class Player {
   readonly ready: Promise<void>;
 
   constructor() {
-    this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: "interactive" });
+    // The song keeps 150 ms in hand. With the smallest buffer, 10 ms, it tears whenever the computer is busy, and splitting keeps it busy.
+    this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 0.15 });
+    this.quick = new AudioContext({ latencyHint: "interactive" });
     this.ready = this.start();
   }
 
@@ -46,7 +50,7 @@ export class Player {
 
   /** Browsers only allow sound after a gesture; every control that makes sound calls this first. */
   wake() {
-    if (this.ctx.state === "suspended") void this.ctx.resume();
+    for (const c of [this.ctx, this.quick]) if (c.state === "suspended") void c.resume();
   }
 
   load(frames: number) {

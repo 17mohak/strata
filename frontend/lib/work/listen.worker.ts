@@ -13,7 +13,7 @@ declare const self: DedicatedWorkerGlobalScope;
 const say = (m: FromWorker, transfer: Transferable[] = []) => self.postMessage(m, transfer);
 
 ort.env.wasm.wasmPaths = "/ort/";
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(8, Math.max(1, navigator.hardwareConcurrency - 1)) : 1;
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(8, Math.max(1, navigator.hardwareConcurrency >> 1)) : 1;
 ort.env.logLevel = "error";
 
 let current = 0;
