@@ -38,15 +38,15 @@ const quantile = (a: ArrayLike<number>, q: number) => {
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
 };
 
-export function barLevels(energy: Record<Stem, Float32Array>, grid: Grid, duration: number): BarLevels {
+export function barLevels(energy: Record<Stem, Float32Array>, grid: Grid, duration: number, rate = FPS): BarLevels {
   const bars = grid.downbeats.length, T = energy.drums.length;
   const db = {} as BarLevels["db"], on = {} as BarLevels["on"];
   const mixE = new Float64Array(bars);
   for (const s of STEMS) {
     db[s] = new Float32Array(bars);
     for (let b = 0; b < bars; b++) {
-      const from = Math.min(T - 1, Math.round(barTime(grid, b) * FPS));
-      const to = Math.max(from + 1, Math.min(T, Math.round(Math.min(duration, barTime(grid, b + 1)) * FPS)));
+      const from = Math.min(T - 1, Math.round(barTime(grid, b) * rate));
+      const to = Math.max(from + 1, Math.min(T, Math.round(Math.min(duration, barTime(grid, b + 1)) * rate)));
       let sum = 0;
       for (let t = from; t < to; t++) sum += energy[s][t];
       mixE[b] += sum / (to - from);
@@ -87,6 +87,25 @@ function goneBefore(on: Uint8Array, bar: number): number {
   return n;
 }
 
+/** A drop at a given bar, with everything about it measured. Also used when a person marks one by hand. */
+export function dropAt({ on, mix, bars }: BarLevels, grid: Grid, b: number, confidence: number): SongEvent {
+  const last = Math.min(bars - 1, b + 1);
+  const bass = on.bass[b] || on.bass[last], drums = on.drums[b] || on.drums[last];
+  const bassGone = goneBefore(on.bass, b), drumsGone = goneBefore(on.drums, b);
+  const lift = b > 0 ? mean(mix, b, b + 4) - mean(mix, b - 4, b) : 0;
+  const both = bass && drums && bassGone >= 2 && drumsGone >= 2 && bassGone < b && drumsGone < b;
+  return {
+    kind: "drop", time: barTime(grid, b), bar: b, confidence,
+    stems: STEMS.filter((s) => on[s][last] && b > 0 && !on[s][b - 1]),
+    facts: {
+      liftDb: Math.round(lift * 10) / 10,
+      ...(bassGone >= 2 && bassGone < b && bass ? { bassGoneBars: bassGone } : {}),
+      ...(drumsGone >= 2 && drumsGone < b && drums ? { drumsGoneBars: drumsGone } : {}),
+      ...(both ? { lowEndGoneBars: Math.min(bassGone, drumsGone) } : {}),
+    },
+  };
+}
+
 export function findEvents(levels: BarLevels, sections: Section[], grid: Grid): SongEvent[] {
   const { on, mix, bars } = levels;
   const events: SongEvent[] = [];
@@ -114,16 +133,7 @@ export function findEvents(levels: BarLevels, sections: Section[], grid: Grid): 
     if (mix[b] < quantile(mix, 0.5) - 1) score -= 0.4; // whatever this is, it is not the loud part
     if (score < 0.62) continue;
     const near = drops.at(-1);
-    const event: SongEvent = {
-      kind: "drop", time: at(b), bar: b, confidence: Math.min(0.99, score),
-      stems: STEMS.filter((s) => on[s][Math.min(bars - 1, b + 1)] && !on[s][b - 1]),
-      facts: {
-        liftDb: Math.round(lift * 10) / 10,
-        ...(bassGone >= 2 && bassGone < b && bass ? { bassGoneBars: bassGone } : {}),
-        ...(drumsGone >= 2 && drumsGone < b && drums ? { drumsGoneBars: drumsGone } : {}),
-      },
-    };
-    if (bass && drums && bassGone >= 2 && drumsGone >= 2 && bassGone < b && drumsGone < b) event.facts.lowEndGoneBars = Math.min(bassGone, drumsGone);
+    const event = dropAt(levels, grid, b, Math.min(0.99, score));
     if (near && b - near.bar < 8) {
       if (near.confidence < event.confidence) drops[drops.length - 1] = event;
     } else drops.push(event);

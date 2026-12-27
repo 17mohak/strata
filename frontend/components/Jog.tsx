@@ -36,32 +36,6 @@ export function Jog() {
     return () => el.removeEventListener("wheel", wheel);
   }, []);
 
-  useTick((now, dt) => {
-    const h = hand.current;
-    if (h) {
-      const rate = h.moved / (2 * Math.PI) / Math.max(0.004, (now - h.at) / 1000) * TURN;
-      h.rate += (rate - h.rate) * 0.5;
-      h.moved = 0;
-      h.at = now;
-      controls.player.turn(h.rate);
-    } else if (spin.current !== null) {
-      const goal = deck.get().playing ? 1 : 0;
-      spin.current = goal + (spin.current - goal) * Math.exp(-dt * 3.4);
-      if (Math.abs(spin.current - goal) < 0.03) {
-        spin.current = null;
-        controls.player.touch(false);
-      } else controls.player.turn(spin.current);
-    }
-
-    const pos = controls.position, angle = ((pos / TURN) * 2 * Math.PI) % (2 * Math.PI);
-    // a soft tick as each group of ridges passes under the finger
-    const n = Math.floor((angle / (2 * Math.PI)) * 24);
-    if (h && n !== notch.current) controls.sound("detent");
-    notch.current = n;
-    drawMetal(angle);
-    drawEye(pos);
-  });
-
   function drawMetal(angle: number) {
     const c = metal.current, im = sheet.current;
     if (!c || !im) return;
@@ -147,6 +121,32 @@ export function Jog() {
     }
     g.restore();
   }
+
+  useTick((now, dt) => {
+    const h = hand.current;
+    if (h) {
+      const rate = h.moved / (2 * Math.PI) / Math.max(0.004, (now - h.at) / 1000) * TURN;
+      h.rate += (rate - h.rate) * 0.5;
+      h.moved = 0;
+      h.at = now;
+      controls.player.turn(h.rate);
+    } else if (spin.current !== null) {
+      const goal = deck.get().playing ? 1 : 0;
+      spin.current = goal + (spin.current - goal) * Math.exp(-dt * 3.4);
+      if (Math.abs(spin.current - goal) < 0.03) {
+        spin.current = null;
+        controls.player.touch(false);
+      } else controls.player.turn(spin.current);
+    }
+
+    const pos = controls.position, angle = ((pos / TURN) * 2 * Math.PI) % (2 * Math.PI);
+    // a soft tick as each group of ridges passes under the finger
+    const n = Math.floor((angle / (2 * Math.PI)) * 24);
+    if (h && n !== notch.current) controls.sound("detent");
+    notch.current = n;
+    drawMetal(angle);
+    drawEye(pos);
+  });
 
   const angleAt = (e: React.PointerEvent) => {
     const b = e.currentTarget.getBoundingClientRect();

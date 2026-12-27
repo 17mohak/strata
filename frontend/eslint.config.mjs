@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // built or copied by scripts/prepare.mjs
+    "public/**",
   ]),
 ]);
 

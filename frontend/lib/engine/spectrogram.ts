@@ -26,8 +26,8 @@ function filterbank(): { start: number; weights: Float32Array }[] {
   }))].sort((a, b) => a - b);
   const out = [];
   for (let i = 0; i + 3 <= bins.length; i++) {
-    let [start, centre, stop] = bins.slice(i, i + 3);
-    if (stop - start < 2) [centre, stop] = [start, start + 1];
+    const start = bins[i], narrow = bins[i + 2] - start < 2;
+    const centre = narrow ? start : bins[i + 1], stop = narrow ? start + 1 : bins[i + 2];
     const w = new Float32Array(stop - start);
     for (let b = start; b < centre; b++) w[b - start] = (b - start) / (centre - start);
     for (let b = centre; b < stop; b++) w[b - start] = 1 - (b - centre) / (stop - centre);

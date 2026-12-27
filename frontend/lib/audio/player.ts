@@ -7,7 +7,7 @@ export class Player {
   private node: AudioWorkletNode | null = null;
   private meters: Float32Array<ArrayBufferLike> = new Float32Array(METER.size);
   private queue: { m: ToDeck; t: Transferable[] }[] = [];
-  private waiting = new Map<number, (x: Stereo) => void>();
+  private waiting = new Map<number, (x: [Int16Array, Int16Array]) => void>();
   private asked = 0;
   onEnded: () => void = () => {};
   readonly ready: Promise<void>;
@@ -25,7 +25,7 @@ export class Player {
       const m = e.data;
       if (m.type === "meters") this.meters = m.data;
       else if (m.type === "audio") {
-        this.waiting.get(m.id)?.([fromPcm(m.left), fromPcm(m.right)]);
+        this.waiting.get(m.id)?.([m.left, m.right]);
         this.waiting.delete(m.id);
       } else this.onEnded();
     };
@@ -82,8 +82,12 @@ export class Player {
     this.send({ type: "turn", rate });
   }
 
+  async read(slot: number, from: number, to: number): Promise<Stereo> {
+    const [l, r] = await this.readPcm(slot, from, to);
+    return [fromPcm(l), fromPcm(r)];
+  }
   /** Copy part of a layer back out of the audio thread. Frames; `to` is not included. */
-  read(slot: number, from: number, to: number): Promise<Stereo> {
+  readPcm(slot: number, from: number, to: number): Promise<[Int16Array, Int16Array]> {
     const id = ++this.asked;
     return new Promise((done) => {
       this.waiting.set(id, done);

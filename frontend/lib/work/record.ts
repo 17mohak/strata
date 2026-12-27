@@ -1,5 +1,4 @@
 /** Records the split as it happens: the glass picture and the deck's own sound, for about ten seconds. */
-import { barTime } from "../engine/metre.ts";
 import { controls, deck } from "../state/deck.ts";
 import type { Stage } from "../screen/stage.ts";
 

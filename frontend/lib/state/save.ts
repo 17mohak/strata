@@ -1,5 +1,5 @@
 /** Everything that leaves the deck: audio, DJ and editor files, links and the recorded split. */
-import { SAMPLE_RATE, STEMS, type Stem } from "../engine/types.ts";
+import { SAMPLE_RATE, STEMS, type Analysis, type Stem } from "../engine/types.ts";
 import { fcp7Xml } from "../export/fcpxml7.ts";
 import { rekordboxXml } from "../export/rekordbox.ts";
 import { resolveEdl } from "../export/resolveEdl.ts";
@@ -64,6 +64,21 @@ export function savePremiere(fps: Fps) {
 }
 export function saveResolve(fps: Fps, startTimecode: string) {
   download(`${baseName()} markers.edl`, [resolveEdl(exportSong(), { fps, startTimecode })], "text/plain");
+}
+
+/**
+ * Your answers beside the engine's, for the accuracy gate. Correct a song, listen to it once through, save.
+ * `engine/bench/owner.py` scores a folder of these files.
+ */
+export function saveLabels() {
+  const { song, analysis, base } = deck.get();
+  if (!song || !analysis || !base) return;
+  const pick = (a: Analysis) => ({
+    bpm: a.grid.bpm, key: { tonic: a.key.tonic, mode: a.key.mode }, downbeats: a.grid.downbeats.map((i) => Math.round(a.grid.beats[i] * 1e4) / 1e4),
+    drops: a.events.filter((e) => e.kind === "drop").map((e) => e.time), sections: a.sections.map((s) => [s.start, s.label]),
+  });
+  const labels = { strata: "labels-1", title: song.title, artist: song.artist, id: song.id, duration: analysis.duration, engine: base.analysis.version, truth: pick(analysis), estimate: pick(base.analysis) };
+  download(`${baseName()} labels.json`, [JSON.stringify(labels)], "application/json");
 }
 
 export async function shareLink(): Promise<string> {

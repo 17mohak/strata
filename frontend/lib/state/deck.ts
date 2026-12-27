@@ -10,7 +10,10 @@ import type { BarLevels } from "../engine/events.ts";
 import { barTime, nearestBar } from "../engine/metre.ts";
 import { SAMPLE_RATE, STEMS, type Analysis, type Relief, type SongEvent, type Stem } from "../engine/types.ts";
 import type { Device, FromWorker, ToWorker } from "../work/protocol.ts";
+import { correct, type Corrections } from "../engine/corrections.ts";
+import { decodeShare } from "../export/shareLink.ts";
 import { DEMOS, loadDemo, type Demo } from "./demos.ts";
+import { getSong, hashFile, loadAudio, makeRoom, putSong, saveAudio, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 
 export type Phase =
@@ -27,7 +30,8 @@ export interface Song {
   id: string;
   title: string;
   artist: string;
-  source: "demo" | "file";
+  /** "link" is an analysis someone shared: everything but the sound */
+  source: "demo" | "file" | "link";
   demo?: Demo;
   /** the file as it was opened, for exports that point back at it */
   fileName?: string;
@@ -54,6 +58,10 @@ export interface Loop {
 export interface DeckState {
   song: Song | null;
   phase: Phase;
+  /** as the engine heard it */
+  base: { analysis: Analysis; levels: BarLevels } | null;
+  corrections: Corrections;
+  /** the engine's answer with the person's corrections applied; everything reads this one */
   analysis: Analysis | null;
   levels: BarLevels | null;
   relief: Relief | null;
@@ -80,7 +88,7 @@ const strip = (): Strip => ({ level: 1, mute: false, solo: false });
 const freshStrips = () => Object.fromEntries(STEMS.map((s) => [s, strip()])) as Record<Stem, Strip>;
 
 export const deck = new Store<DeckState>({
-  song: null, phase: "empty", analysis: null, levels: null, relief: null, work: null, splitUpTo: 0,
+  song: null, phase: "empty", base: null, corrections: {}, analysis: null, levels: null, relief: null, work: null, splitUpTo: 0,
   playing: false, view: "deck", fly: false, why: false, pads: "moments", loop: null, cue: 0,
   strips: freshStrips(), master: 0.85, clicks: true, drawer: false, notice: null, cracks: 0,
 });
@@ -146,7 +154,7 @@ class Controls {
     this.job++;
     this.loading = new AbortController();
     this.player.play(false);
-    deck.set({ playing: false, phase: "loading", analysis: null, levels: null, relief: null, work: null, splitUpTo: 0, loop: null, cue: 0, fly: false, strips: freshStrips(), notice: null });
+    deck.set({ playing: false, phase: "loading", base: null, corrections: {}, analysis: null, levels: null, relief: null, work: null, splitUpTo: 0, loop: null, cue: 0, fly: false, strips: freshStrips(), notice: null });
     return this.loading.signal;
   }
 
@@ -163,7 +171,8 @@ class Controls {
       STEMS.forEach((s, k) => this.player.audio(k, 0, stems[s]));
       // before the split all four sound together, which is the song itself
       this.applyMix(5);
-      deck.set((s) => ({ song: { ...s.song!, duration: analysis.duration }, analysis, levels, relief: analysis.relief, splitUpTo: analysis.duration, phase: "solid", work: null, cue: 0 }));
+      deck.set((s) => ({ song: { ...s.song!, duration: analysis.duration }, splitUpTo: analysis.duration, phase: "solid", work: null, cue: 0 }));
+      this.settle({ analysis, levels }, (await getSong(demo.id).catch(() => undefined))?.corrections ?? {});
     } catch (e) {
       if (signal.aborted) return;
       deck.set({ phase: "empty", work: null });
@@ -178,9 +187,14 @@ class Controls {
     const name = file.name.replace(/\.[^.]+$/, "").replace(/_/g, " ");
     const [artist, title] = name.includes(" - ") ? [name.split(" - ")[0], name.split(" - ").slice(1).join(" - ")] : ["", name];
     deck.set({ song: { id: `file-${job}`, title, artist, source: "file", fileName: file.name, duration: 0 }, work: { text: "Reading the file", progress: null, eta: null, device: null } });
+    const data = await file.arrayBuffer();
+    const id = await hashFile(data);
+    if (signal.aborted) return;
+    const known = await getSong(id).catch(() => undefined);
+    if (known && (await this.openStored(known, signal))) return;
     let buffer: AudioBuffer;
     try {
-      buffer = await this.player.ctx.decodeAudioData(await file.arrayBuffer());
+      buffer = await this.player.ctx.decodeAudioData(data);
     } catch {
       if (signal.aborted) return;
       deck.set({ phase: "empty", song: null, work: null });
@@ -200,7 +214,7 @@ class Controls {
     this.player.mix(0, [left, right]);
     this.player.gain(MIX, 1, 1);
     STEMS.forEach((_, k) => this.player.gain(k, 0, 1));
-    deck.set((s) => ({ song: { ...s.song!, duration: buffer.duration }, phase: "solid", work: { text: "Loading the splitter", progress: null, eta: null, device: null } }));
+    deck.set((s) => ({ song: { ...s.song!, id, duration: buffer.duration }, phase: "solid", work: { text: "Loading the splitter", progress: null, eta: null, device: null } }));
     this.worker ??= this.startWorker();
     this.worker.postMessage({ type: "split", job, left, right, modelBase: new URL(MODEL_BASE, location.href).href } satisfies ToWorker, [left.buffer, right.buffer]);
   }
@@ -237,14 +251,105 @@ class Controls {
         deck.set((s) => ({ relief: mergeRelief(s.relief, m.relief, m.upTo, s.song?.duration ?? 0), splitUpTo: m.upTo + m.relief.columns / m.relief.rate }));
         break;
       case "result":
-        deck.set({ analysis: m.analysis, levels: m.levels, relief: m.analysis.relief, splitUpTo: m.analysis.duration, work: null });
-        this.crack();
+        deck.set({ splitUpTo: m.analysis.duration, work: null });
+        void this.finish({ analysis: m.analysis, levels: m.levels });
         break;
       case "failed":
         deck.set({ work: null });
         this.notice(`Could not split this song. ${m.message}`, 12000);
         break;
     }
+  }
+
+  /** Take an analysis, apply what the person corrected, and hand the result to everything else. */
+  private settle(base: { analysis: Analysis; levels: BarLevels }, corrections: Corrections) {
+    const { analysis, levels } = correct(base, corrections);
+    deck.set({ base, corrections, analysis, levels, relief: analysis.relief });
+  }
+
+  setCorrections(patch: Partial<Corrections> | null) {
+    const { base, corrections, song, loop } = deck.get();
+    if (!base || !song) return;
+    const next = patch === null ? {} : { ...corrections, ...patch };
+    this.settle(base, next);
+    if (loop) this.setLoop(loop); // the same bars, now somewhere else
+    void updateSong(song.id, { corrections: next }).catch(() => {});
+  }
+
+  /** A fresh upload is ready: crack it, then put it in the crate while it plays. */
+  private async finish(base: { analysis: Analysis; levels: BarLevels }) {
+    const { song } = deck.get(), job = this.job;
+    if (!song) return;
+    const old = await getSong(song.id).catch(() => undefined);
+    if (job !== this.job) return;
+    this.settle(base, old?.corrections ?? {});
+    this.crack();
+    const entry = { id: song.id, title: song.title, artist: song.artist, fileName: song.fileName ?? "", added: Date.now(), ...base, corrections: old?.corrections ?? {}, cue: 0, audio: false };
+    try {
+      await putSong(entry);
+      const frames = Math.round(base.analysis.duration * SAMPLE_RATE);
+      await makeRoom(frames * 16, song.id);
+      const audio = await saveAudio(song.id, (k) => this.player.readPcm(k, 0, frames));
+      await updateSong(song.id, { audio });
+    } catch {
+      this.notice("This browser would not let Strata keep the song. It plays now, and will need splitting again next time.");
+    }
+  }
+
+  /** Reopen a song from the crate without splitting it again. */
+  private async openStored(s: Awaited<ReturnType<typeof getSong>> & object, signal: AbortSignal): Promise<boolean> {
+    if (!s.audio) return false;
+    deck.set({ song: { id: s.id, title: s.title, artist: s.artist, source: "file", fileName: s.fileName, duration: 0 }, work: { text: "Opening from the crate", progress: null, eta: null, device: null } });
+    const stems = await loadAudio(s.id);
+    if (signal.aborted) return true;
+    if (!stems) {
+      await updateSong(s.id, { audio: false });
+      return false;
+    }
+    this.player.load(stems.drums[0].length);
+    STEMS.forEach((k, i) => this.player.audio(i, 0, stems[k]));
+    this.applyMix(5);
+    deck.set((d) => ({ song: { ...d.song!, duration: s.analysis.duration }, splitUpTo: s.analysis.duration, phase: "solid", work: null, cue: s.cue }));
+    this.settle({ analysis: s.analysis, levels: s.levels }, s.corrections);
+    return true;
+  }
+
+  async openCrate(id: string) {
+    const signal = this.reset(), s = await getSong(id).catch(() => undefined);
+    if (signal.aborted) return;
+    if (!s) {
+      deck.set({ phase: "empty", song: null, work: null });
+      return this.notice("That song is no longer in the crate.");
+    }
+    if (!(await this.openStored(s, signal))) {
+      deck.set({ phase: "empty", song: null, work: null });
+      this.notice(`Drop ${s.fileName || s.title} on the deck again. Its sound was cleared to make room, or it was added on another device.`, 10000);
+    }
+  }
+
+  /** Whatever the address asks for: a shared analysis, a demo by name, or the first demo. */
+  async start() {
+    const url = new URL(location.href), demo = url.searchParams.get("demo");
+    const code = /^#s=(.+)$/.exec(url.hash)?.[1];
+    if (code && !demo) {
+      const shared = await decodeShare(code);
+      if (shared) return this.openLink(shared);
+      this.notice("That link is damaged or from a newer version. Here is a demo instead.");
+    }
+    return this.openDemo(DEMOS.some((d) => d.id === demo) ? demo! : undefined);
+  }
+
+  private openLink(s: NonNullable<Awaited<ReturnType<typeof decodeShare>>>) {
+    this.reset();
+    const { duration } = s.analysis, rate = 5, columns = Math.ceil(duration * rate), bands = 1;
+    // no sound travelled with the link, so the ground is drawn flat instead of invented
+    const relief: Relief = {
+      rate, columns, bands,
+      level: Object.fromEntries(STEMS.map((k) => [k, new Float32Array(columns)])) as Relief["level"],
+      bandLevel: Object.fromEntries(STEMS.map((k) => [k, new Uint8Array(columns)])) as Relief["bandLevel"],
+    };
+    const analysis = { ...s.analysis, relief };
+    deck.set({ song: { id: "link", title: s.title, artist: s.artist, source: "link", duration }, phase: "open", view: "section", work: null, splitUpTo: duration, base: null, analysis, levels: null, relief });
   }
 
   // ------------------------------------------------------------ the split
@@ -286,6 +391,7 @@ class Controls {
   toggle() {
     const s = deck.get();
     if (!s.song || !s.song.duration) return;
+    if (s.song.source === "link") return this.notice("A shared link carries the analysis, not the sound.");
     const on = !s.playing;
     if (on && this.position >= s.song.duration - 0.05) this.player.seek(0);
     this.player.play(on);
@@ -299,8 +405,11 @@ class Controls {
       this.player.play(false);
       this.player.seek(s.cue);
       deck.set({ playing: false });
-    } else if (Math.abs(this.position - s.cue) > 0.05) deck.set({ cue: s.analysis ? this.snapBeat(this.position) : this.position });
-    else this.player.seek(s.cue);
+    } else if (Math.abs(this.position - s.cue) > 0.05) {
+      const cue = s.analysis ? this.snapBeat(this.position) : this.position;
+      deck.set({ cue });
+      if (s.song.source === "file") void updateSong(s.song.id, { cue }).catch(() => {});
+    } else this.player.seek(s.cue);
   }
   private snapBeat(t: number) {
     const b = deck.get().analysis!.grid.beats;

@@ -26,7 +26,7 @@ export function Device() {
   useKeys(pick);
 
   useEffect(() => {
-    void controls.openDemo();
+    void controls.start();
   }, []);
 
   const open = phase === "open" || phase === "cracking", canSplit = phase === "solid" && ready;

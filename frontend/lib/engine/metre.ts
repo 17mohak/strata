@@ -196,7 +196,7 @@ export function findGrid(beatLogits: Float32Array, downLogits: Float32Array, dur
         votes[g] += 0.2 + Math.max(...downP.subarray(Math.max(0, f - 2), f + 3)) * (positions[i] === 0 ? 1 : 0);
       });
       const phase = votes.indexOf(Math.max(...votes));
-      const first = Math.ceil((0 - offset - 0.02) / period), last = Math.floor((duration - offset) / period);
+      const first = Math.ceil((0 - offset - 0.02) / period), last = Math.ceil((duration - offset) / period - 1e-6) - 1;
       times = [];
       positions = [];
       for (let i = first; i <= last; i++) {
