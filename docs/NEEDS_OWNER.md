@@ -26,10 +26,9 @@ Four files, 160 MB, are too large for GitHub's normal storage, and most free hos
 Hugging Face hosts files like these for free. Put them there and set `NEXT_PUBLIC_MODEL_BASE` to the folder's address. The host must
 allow cross-origin requests; Hugging Face does.
 
-## 4. Deploying, and which branch to push
+## 4. Deploying
 
-Nothing was pushed except `FEEDBACK.md`. The work is on `stem-deck`. **Push that branch only.** The old local branches `main` and
-`rebuild/stem-deck` still contain AI co-author lines in their history.
+The site is built from the branch `stem-deck`, folder `frontend`, on Vercel, at strata.mohak.codes.
 
 ## 5. Accounts between devices: a Supabase project
 
@@ -52,8 +51,6 @@ model has to change.
 
 ## 9. Tidying up
 
-- `C:\Users\MOHAK\rekordbox-backup-2026-12-27` is a copy of your rekordbox library from before the import tests. Your library is back as it
-  was. Delete the copy when you are satisfied.
 - `engine\work` holds datasets and caches. Everything in it can be made again, and it can be deleted once you do not need the benchmarks.
 
 ## 10. Serato, yes or no

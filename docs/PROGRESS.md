@@ -1,6 +1,6 @@
 # Strata: where it stands
 
-**All six stages are built and work together on this computer.** Nothing is deployed. Last full check: 28 December 2026.
+**All six stages are built and work together on this computer.** Last full check: 28 December 2026.
 
 ## Try it
 
@@ -53,7 +53,7 @@ your word on deploying.
 
 # Working notes
 
-Branch: `stem-deck`. Nothing pushed except `FEEDBACK.md` (branch `feedback`). Nothing deployed.
+Branch: `stem-deck`.
 
 ## Rebuild or evolve: rebuild
 
