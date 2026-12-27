@@ -1,0 +1,9 @@
+{
+  "name": "strata-engine-tools",
+  "private": true,
+  "type": "module",
+  "description": "Offline runners for the engine in ../frontend/lib/engine: parity tests, benchmarks, demo and library preparation",
+  "dependencies": {
+    "onnxruntime-node": "^1.31.1"
+  }
+}

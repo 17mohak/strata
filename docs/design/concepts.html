@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Strata — design concept v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--drums:#ff5a1f;--bass:#ffc21c;--other:#35d49a;--vocals:#e9e4d6;--amber:#ff8a1f}
+*{box-sizing:border-box;margin:0;user-select:none}
+body{background:#17120f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .22 0 0 0 0 .14 0 0 0 0 .09 0 0 0 1.4 -.45'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");color:#e8e6df;font:12px "JetBrains Mono",Consolas,monospace;padding:18px}
+.device{max-width:1140px;margin:auto;padding:18px;border-radius:22px;outline:2px dashed #b89a7455;outline-offset:8px;
+ background:repeating-linear-gradient(90deg,#ffffff07 0 1px,#0000 1px 3px),linear-gradient(180deg,#54585d,#303338 12%,#26282c 70%,#1a1b1e);
+ box-shadow:inset 0 1px 0 #ffffff55,inset 0 -3px 0 #000a,0 30px 60px #000c}
+h1,h2{font-family:"Archivo",Arial,sans-serif;font-stretch:125%;text-transform:uppercase;text-shadow:0 -1px 0 #000,0 1px 0 #ffffff30}
+h1{font-weight:900;font-size:28px;letter-spacing:.08em}
+h2{font-size:11px;letter-spacing:.2em;color:#c3c5c8}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.plate{position:relative;margin-top:14px;padding:16px 24px;border-radius:12px;background:repeating-linear-gradient(90deg,#ffffff06 0 1px,#0000 1px 2px),linear-gradient(#3b3e43,#24262a);box-shadow:inset 0 1px 0 #ffffff2e,0 0 0 1px #000,0 5px 12px #0008}
+.plate::before,.plate::after{content:"";position:absolute;top:7px;width:10px;height:10px;border-radius:9px;background:linear-gradient(45deg,#0000 42%,#222 43% 57%,#0000 58%),radial-gradient(circle at 35% 30%,#eee,#777 55%,#333);box-shadow:0 1px 1px #000}
+.plate::before{left:7px}.plate::after{right:7px}
+button{font:700 11px "JetBrains Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:#f2f0ea;text-shadow:0 -1px 0 #000;cursor:pointer;border:1px solid #000;border-radius:8px;padding:11px 15px;
+ background:linear-gradient(#777c83,#4a4e54 49%,#34373c 50%,#43464c);box-shadow:inset 0 1px 0 #ffffff66,0 4px 0 #0c0d0e,0 6px 8px #0008}
+button:active,button.on{transform:translateY(3px);box-shadow:inset 0 2px 6px #000c,0 1px 0 #0c0d0e}
+button.on{background:linear-gradient(color-mix(in srgb,var(--c,#ff8a1f) 95%,#fff),var(--c,#ff8a1f) 49%,color-mix(in srgb,var(--c,#ff8a1f) 75%,#000) 50%,var(--c,#ff8a1f));color:#111;text-shadow:0 1px 0 #ffffff66;box-shadow:inset 0 1px 0 #fff9,0 0 16px var(--c,#ff8a1f),0 1px 0 #000}
+.glass{position:relative;overflow:hidden;background:#07090a;border-radius:10px;border:3px solid #0a0a0b;box-shadow:inset 0 4px 18px #000,0 1px 0 #ffffff33}
+.glass::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(172deg,#ffffff1f,#ffffff08 38%,#0000 38.5%),repeating-linear-gradient(#0000 0 2px,#0003 2px 3px)}
+.lcd{padding:9px 14px;font-size:19px;font-weight:700;color:var(--amber);text-shadow:0 0 8px var(--amber);min-width:100px;text-align:center}
+canvas{display:block;width:100%}
+#flat{height:250px;cursor:crosshair}
+.console{display:grid;grid-template-columns:230px 1fr;gap:14px}
+#jog{width:200px;height:200px;border-radius:50%;margin:auto;touch-action:none;cursor:grab;position:relative;
+ background:repeating-radial-gradient(circle,#0000 0 3px,#0006 3px 4px),conic-gradient(#888,#333,#999,#2b2b2b,#888,#333,#999,#2b2b2b,#888);box-shadow:0 0 0 7px #111,0 0 0 8px #666,0 12px 22px #000b}
+#jog i{position:absolute;inset:62px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#666,#17181a);box-shadow:0 3px 8px #000}
+#jog i::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:var(--amber);box-shadow:0 0 8px var(--amber)}
+#mixer{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.ch{text-align:center;padding:10px 6px;border-radius:8px;background:#0003;box-shadow:inset 0 1px 4px #000a,0 1px 0 #ffffff1c}
+.ch .body{display:flex;justify-content:center;gap:18px;margin:10px 0 14px;height:128px}
+.vu{width:12px;border-radius:3px;background:#050505;position:relative;overflow:hidden}
+.vu u{position:absolute;inset:auto 0 0;background:linear-gradient(to top,var(--c),#fff);box-shadow:0 0 10px var(--c)}
+.vu::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(#0000 0 6px,#050505 6px 8px)}
+input[type=range].f{writing-mode:vertical-lr;direction:rtl;width:34px;height:128px;appearance:none;background:linear-gradient(90deg,#0000 15px,#000 15px 19px,#0000 19px)}
+input[type=range].f::-webkit-slider-thumb{appearance:none;width:32px;height:19px;border-radius:4px;border:1px solid #000;background:linear-gradient(#eee 0,#999 45%,#111 46% 54%,#bbb 55%,#666);box-shadow:0 5px 8px #000b}
+input.h{accent-color:var(--amber);width:180px}
+#stage{height:460px;perspective:1300px;display:flex;align-items:center;justify-content:center}
+#deck{position:relative;width:72%;height:120px;transform-style:preserve-3d}
+.slab{position:absolute;inset:0;border:1px solid var(--c);border-radius:6px;background:linear-gradient(#ffffff14,#0c0d0ed0 40%);box-shadow:0 14px 0 -2px color-mix(in srgb,var(--c) 30%,#000)}
+.slab canvas{height:100%}
+.slab b{position:absolute;right:100%;top:50%;margin:-8px 12px 0 0;color:var(--c);text-transform:uppercase;text-shadow:0 0 8px var(--c)}
+.note{color:#a5a8ac;margin-top:10px}
+@media(max-width:760px){.console{grid-template-columns:1fr}.ch .body{gap:4px}}
+</style>
+</head>
+<body>
+<main class="device">
+  <div class="row"><h1>Strata</h1><h2>stem deck · concept v2</h2></div>
+  <section class="plate row">
+    <button id="play">▶ Play</button>
+    <div class="glass lcd" id="time">0:00</div><div class="glass lcd">124 BPM</div><div class="glass lcd">8A · Am</div>
+    <button id="drop">Next drop</button><button id="loopb">Loop 4</button>
+    <span style="flex:1"></span>
+    <button id="split">Split</button><button id="fly">Fly</button>
+  </section>
+  <section class="plate"><h2>Deck view · pull apart</h2>
+    <div class="glass" id="stage" style="margin-top:10px"><div id="deck"></div></div>
+    <div class="row" style="margin-top:12px">SEPARATE <input class="h" type="range" id="sep" min="0" max="100" value="70"> TILT <input class="h" type="range" id="tilt" min="0" max="75" value="58"></div>
+  </section>
+  <section class="plate console"><div><div id="jog"><i></i></div><p class="note" style="text-align:center">drag to scrub</p></div><div id="mixer"></div></section>
+  <section class="plate"><h2>Work view · cross-section</h2>
+    <div class="glass" style="margin-top:10px"><canvas id="flat"></canvas></div>
+    <p class="note">Click to seek, drag to loop. S solos a layer, M mutes it, faders set its level.</p>
+  </section>
+</main>
+<script>
+const BPM=124, STEP=60/BPM/4, BARS=64, DUR=BARS*16*STEP;
+const SECTIONS=[["INTRO",0,8],["VERSE",8,24],["BUILD",24,32],["DROP",32,44],["BREAK",44,48],["DROP 2",48,60],["OUTRO",60,64]];
+const STEMS=["vocals","other","bass","drums"];
+const LV={drums:[.35,.6,.75,1,.1,1,.4],bass:[0,.55,.45,1,.2,1,.3],other:[.5,.45,.7,.85,.9,.85,.5],vocals:[0,.8,.55,.35,.7,.45,0]};
+const $=id=>document.getElementById(id);
+const secAt=bar=>SECTIONS.findIndex(s=>bar>=s[1]&&bar<s[2]);
+const col=s=>getComputedStyle(document.documentElement).getPropertyValue("--"+s).trim();
+const gain={vocals:1,other:1,bass:1,drums:1},mute={},solo={};
+let pos=0,playing=false,loop=null,last=0,nextStep=0,ac,fly=false,cam=0,splitT=null;
+const level=s=>mute[s]||(Object.values(solo).some(Boolean)&&!solo[s])?0:gain[s];
+function amp(stem,x){
+  const bar=Math.min(x*BARS,BARS-.001),s=secAt(bar),k=STEMS.indexOf(stem),t=x*1400;
+  let a=LV[stem][s]; if(s===2&&stem!=="vocals")a*=.6+.4*(bar-24)/8;
+  return a*(stem==="drums"?.55+.45*Math.pow(Math.abs(Math.sin(t*1.9)),.3):.72+.16*Math.sin(t*(.21+k*.07))+.12*Math.sin(t*(.9+k*.31)));
+}
+function size(c){const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const g=c.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+
+STEMS.forEach(s=>{
+  const d=document.createElement("div");d.className="slab";d.style.setProperty("--c",`var(--${s})`);d.innerHTML=`<b>${s}</b><canvas></canvas>`;d.dataset.s=s;$("deck").appendChild(d);
+  const c=document.createElement("div");c.className="ch";c.style.setProperty("--c",`var(--${s})`);
+  c.innerHTML=`<h2 style="color:var(--c)">${s}</h2><div class="body"><div class="vu"><u></u></div><input class="f" type="range" min="0" max="100" value="100" aria-label="${s} level"></div><div class="row" style="justify-content:center"><button>S</button><button>M</button></div>`;
+  c.dataset.s=s;$("mixer").appendChild(c);
+  c.querySelector("input").oninput=e=>gain[s]=e.target.value/100;
+  const[sb,mb]=c.querySelectorAll("button");
+  sb.onclick=()=>sb.classList.toggle("on",solo[s]=!solo[s]);
+  mb.style.setProperty("--c","#ff3b30");mb.onclick=()=>mb.classList.toggle("on",mute[s]=!mute[s]);
+});
+function tone(f,t,len,type,vol){if(vol<=0)return;const o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+len)}
+function sound(i,t){
+  const bar=Math.floor(i/16),s=secAt(bar),st=i%16,L=k=>LV[k][s]*level(k),root=[110,87.31,130.81,98][Math.floor(bar/2)%4];
+  if(L("drums")>0){if(st%4===0){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(45,t+.12);g.gain.setValueAtTime(.5*L("drums"),t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)}if(st%4===2)tone(7000,t,.03,"square",.03*L("drums"))}
+  if([2,3,6,10,11,14].includes(st))tone(root/2,t,STEP*.9,"sawtooth",.09*L("bass"));
+  if(st%8===0)[1,1.2,1.5].forEach(m=>tone(root*2*m,t,STEP*7,"triangle",.05*L("other")));
+  const n=[0,3,6,8,12].indexOf(st);if(n>=0)tone(root*4*[1,1.2,1.5,1.335,1.2][n],t,STEP*2,"sine",.09*L("vocals"));
+}
+function seek(t){pos=((t%DUR)+DUR)%DUR;nextStep=Math.ceil(pos/STEP)}
+function setPlay(v){playing=v;if(v){ac=ac||new AudioContext();ac.resume();seek(pos)}$("play").classList.toggle("on",v);$("play").textContent=v?"❚❚ Pause":"▶ Play"}
+$("play").onclick=()=>setPlay(!playing);
+$("drop").onclick=()=>{loop=null;$("loopb").classList.remove("on");seek([32,48].map(b=>b*16*STEP).find(t=>t>pos+.5)??32*16*STEP)};
+$("loopb").onclick=()=>{const b=Math.floor(pos/DUR*BARS/4)*4;loop=loop?null:[b/BARS,(b+4)/BARS];$("loopb").classList.toggle("on",!!loop)};
+$("split").onclick=()=>{splitT=performance.now();if(!playing)setPlay(true)};
+$("fly").onclick=()=>$("fly").classList.toggle("on",fly=!fly);
+let spin=null;const jog=$("jog"),ang=e=>{const r=jog.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)};
+jog.onpointerdown=e=>{spin=ang(e);jog.setPointerCapture(e.pointerId)};
+jog.onpointermove=e=>{if(spin===null)return;const a=ang(e),d=Math.atan2(Math.sin(a-spin),Math.cos(a-spin));spin=a;loop=null;$("loopb").classList.remove("on");seek(pos+d*4)};
+jog.onpointerup=jog.onpointercancel=()=>spin=null;
+const flat=$("flat");let down=null;
+const fx=e=>Math.max(0,Math.min(1,(e.clientX-flat.getBoundingClientRect().left)/flat.clientWidth));
+flat.onpointerdown=e=>{down=fx(e);flat.setPointerCapture(e.pointerId)};
+flat.onpointerup=e=>{const x=fx(e),q=v=>Math.round(v*BARS)/BARS;loop=Math.abs(x-down)<.01||q(x)===q(down)?null:[q(Math.min(x,down)),q(Math.max(x,down))];seek((loop?loop[0]:x)*DUR);$("loopb").classList.toggle("on",!!loop)};
+
+function drawFlat(){
+  const[g,w,h]=size(flat),top=30,base=h-12,n=Math.ceil(w/2),acc=new Array(n+1).fill(0),unit=(base-top)/3.6;
+  [...STEMS].reverse().forEach(stem=>{
+    const low=acc.slice();for(let i=0;i<=n;i++)acc[i]+=amp(stem,i/n)*unit*(.06+.94*level(stem));
+    g.beginPath();for(let i=0;i<=n;i++)g.lineTo(i*w/n,base-acc[i]);for(let i=n;i>=0;i--)g.lineTo(i*w/n,base-low[i]);g.closePath();
+    g.fillStyle=col(stem);g.fill();g.strokeStyle="#07090a";g.lineWidth=1.5;g.stroke();
+  });
+  g.font="700 10px 'JetBrains Mono',monospace";
+  SECTIONS.forEach(([name,a])=>{const x=a/BARS*w;g.fillStyle="#ffffff30";g.fillRect(x,0,1,h);g.fillStyle=name.startsWith("DROP")?"#ff8a1f":"#9a9da2";g.fillText(name,x+5,14);g.fillText(a+1,x+5,26)});
+  if(loop){g.fillStyle="#ffffff24";g.fillRect(loop[0]*w,0,(loop[1]-loop[0])*w,h)}
+  g.fillStyle="#fff";g.fillRect(pos/DUR*w,0,2,h);
+}
+function drawDeck(now){
+  let sep=+$("sep").value,tilt=+$("tilt").value;
+  if(splitT){const p=Math.min(1,(now-splitT)/1800),e=p<.25?0:1-Math.pow(1-(p-.25)/.75,3);sep=100*e;tilt=60*e;$("sep").value=sep;$("tilt").value=tilt;if(p===1)splitT=null}
+  cam+=((fly?1:0)-cam)*.06;
+  const x=pos/DUR,beat=pos/(STEP*4)%1,hit=Math.pow(1-beat,4),drop=SECTIONS[secAt(x*BARS)][0].startsWith("DROP");
+  const shake=playing&&drop?hit*level("drums")*7:0;
+  $("deck").style.transform=`translateY(${shake}px) scale(${1+cam*1.3}) rotateX(${tilt+cam*(72-tilt)}deg) rotateZ(${-tilt*.28*(1-cam)-cam*78}deg) translateX(${cam*(.5-x)*100}%)`;
+  [...$("deck").children].forEach((d,i)=>{
+    const s=d.dataset.s,now_=playing?amp(s,x)*level(s):0;
+    d.style.transform=`translateZ(${(1.5-i)*sep*1.5+now_*hit*18}px) translateY(${(i-1.5)*(1-sep/100)*30}px)`;
+    d.style.opacity=level(s)?1:.18;
+    d.style.filter=`brightness(${1+now_*hit*.7})`;
+    const[g,w,h]=size(d.querySelector("canvas"));g.fillStyle=col(s);
+    for(let px=0;px<w;px+=4){const a=amp(s,px/w)*h*.9*(.1+.9*level(s));g.globalAlpha=px/w<x?1:.4;g.fillRect(px,(h-a)/2,2.5,a||1)}
+    g.globalAlpha=1;g.fillStyle="#fff";g.fillRect(x*w,0,2,h);
+  });
+  [...$("mixer").children].forEach(c=>c.querySelector("u").style.height=(playing?amp(c.dataset.s,x)*level(c.dataset.s)*(.6+.4*hit)*100:0)+"%");
+  jog.style.transform=`rotate(${pos*200}deg)`;
+}
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){pos+=dt;if(loop&&pos>=loop[1]*DUR)seek(loop[0]*DUR);else if(pos>=DUR)seek(0);
+    while(nextStep*STEP<pos+.1){sound(nextStep,ac.currentTime+Math.max(0,nextStep*STEP-pos));nextStep++}}
+  $("time").textContent=Math.floor(pos/60)+":"+String(Math.floor(pos%60)).padStart(2,"0");
+  drawFlat();drawDeck(now);requestAnimationFrame(frame);
+}
+seek(36*16*STEP);requestAnimationFrame(frame);
+</script>
+</body>
+</html>

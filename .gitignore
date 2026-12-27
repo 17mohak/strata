@@ -28,3 +28,10 @@ Thumbs.db
 node_modules/
 .next/
 out/
+
+# Engine tooling: models, datasets, caches (regenerate with engine/)
+engine/work/
+
+# Raw renders (web versions live in frontend/public/hw)
+art/out/
+art/_*.py
