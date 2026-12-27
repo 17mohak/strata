@@ -83,8 +83,15 @@ second format fails with `FileExistsError`. `Path.replace` does the same on ever
 
 ### Sync in the app
 
-Wired to the crate with the stand-in, in one browser: asking for a link, opening it, the status line and the crate list
-work. Not tested yet: signing out and deleting on screen, two tabs, two devices.
+Wired to the crate with the stand-in, and run through in a clean Chrome: asking for a link, opening it, the status line, the
+crate list, signing out, deleting the account after a second press. When someone signs out, songs whose sound is on the device
+stay, entries that only came from the account go. Not tested: two tabs, two devices, Supabase.
+
+### Cloud in the app
+
+The app asks before it uploads anything. The real service ran on one computer, with a dictionary in place of Modal's store and
+the real HTDemucs behind it: upload from a real browser, progress, four layers back, nothing left on disk. An address without
+the right origin got 403.
 
 ## Second round: `strata-fixes`
 
