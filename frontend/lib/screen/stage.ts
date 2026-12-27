@@ -397,7 +397,7 @@ export class Stage {
     this.aim(dt, { stacked, open, fly, section, play, t0, t1, bases, calm, age: age - tension, drop: this.inDrop(play) });
     this.quad.uniforms.uOpacity.value = THREE.MathUtils.smoothstep(section, 0.55, 0.98);
     this.quad.uniforms.uScroll.value = (t0 / Math.max(1, span)) * (this.host.clientWidth / 420);
-    this.bloom.strength = 0.5 + this.kick * 0.18 + (age > tension && age < tension + 0.5 && !calm ? 1.6 * Math.exp(-(age - tension) * 7) : 0);
+    this.bloom.strength = 0.42 + this.kick * 0.18 + (age > tension && age < tension + 0.5 && !calm ? 1.6 * Math.exp(-(age - tension) * 7) : 0);
     this.composer.render(dt);
 
     Object.assign(this.view, { t0, t1, play, section, open, fly, stack: landed });
@@ -429,7 +429,7 @@ export class Stage {
     this.shared.uFog.value = 1 / (1 + (fit - 1) * (1 - k.fly));
     // overview: three-quarter, further round and higher once the layers are apart
     const yaw = -0.13 - 0.25 * k.open - 0.62 * tall + drift + o.yaw, pitch = 0.17 + 0.25 * k.open + 0.08 * tall + drift * 0.3 + o.pitch;
-    const dist = (27.5 + 5.5 * k.open + 6.5 * k.stacked) * o.dist * fit;
+    const dist = (27.5 + 8 * k.open + 8.5 * k.stacked) * o.dist * fit;
     const over = [Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
     // flight: low beside the top layer, looking along it. The road vanishes right of centre, so the
     // near rock fills the left and the layers fan out below.
@@ -439,7 +439,7 @@ export class Stage {
     const side = [0, 0, 30 * fit];
     const mix = (a: number, b: number, t: number) => a + (b - a) * t;
     const eye = over.map((v, i) => mix(mix(v, flyEye[i], k.fly), side[i], k.section));
-    const look = [mix(mix(0, flyLook[0], k.fly), 0, k.section), mix(mix(-0.15, flyLook[1], k.fly), 0, k.section), mix(mix(0, flyLook[2], k.fly), 0, k.section)];
+    const look = [mix(mix(0, flyLook[0], k.fly), 0, k.section), mix(mix(-0.15 - 0.85 * k.open, flyLook[1], k.fly), 0, k.section), mix(mix(0, flyLook[2], k.fly), 0, k.section)];
     const speed = k.calm ? 30 : o.held ? 22 : k.age > 0 && k.age < 2 ? 3.4 : k.fly > 0.6 ? 14 : 5;
     const e = this.eye.map((sp, i) => sp.to(eye[i], dt, speed)), l = this.look.map((sp, i) => sp.to(look[i], dt, speed));
     let sx = 0, sy = 0;

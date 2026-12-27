@@ -4,7 +4,7 @@ import { Device } from "@/components/Device";
 import { Pocket } from "@/components/Pocket";
 import { controls } from "@/lib/state/deck";
 
-const SMALL = "(max-width: 760px), (max-height: 480px)";
+const SMALL = "(max-width: 1000px), (max-height: 480px)";
 const watch = (f: () => void) => {
   const m = matchMedia(SMALL);
   m.addEventListener("change", f);

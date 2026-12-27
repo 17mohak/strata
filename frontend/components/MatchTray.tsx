@@ -97,7 +97,7 @@ export function MatchTray({ open }: { open: boolean }) {
             })}
           </div>
         )}
-        <p>{mode === "mixes" ? "Within 6% of the tempo and in a key that agrees. Then the closest drums and bass first." : mode === "sounds" ? "Compared by ear, by a listening model, on the layers you light." : "Songs that sound alike sit together. Yours is the bright one."}</p>
+        <p>{mode === "mixes" ? "Within 6% of the tempo and in a key that agrees. Then the closest drums and bass first. 98% means that 98% of the library sits further away." : mode === "sounds" ? "Compared by a listening model on the layers you light. 98% means that 98% of the library sits further away." : "Songs that sound alike sit together. Yours is the bright one."}</p>
         <p className="fine">{lib ? `${lib.tunes.length.toLocaleString("en")} openly licensed songs, each heard from a 22 second clip. So this is about the whole track, never about which parts to blend.${crate.length > 1 ? " Your crate is in here too, with full songs." : ""}` : ""}</p>
       </div>
       <div className="answers">

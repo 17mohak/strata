@@ -77,7 +77,7 @@ export function ExportTray() {
           await navigator.clipboard.writeText(await shareLink());
           controls.notice("Link copied.");
         })}>COPY LINK</button>
-        <button type="button" className="go" disabled={!!busy} onClick={run("video", () => saveSplitVideo((s) => setBusy(`video ${clock(s)}`)))}>{busy?.startsWith("video") ? `RECORDING ${busy.slice(6)}` : "RECORD THE SPLIT"}</button>
+        <button type="button" className="go" disabled={!!busy} onClick={run("video", () => saveSplitVideo((s) => setBusy(`video ${clock(s)}`)))}>{busy?.startsWith("video") ? (busy.length > 5 ? `RECORDING ${busy.slice(6)}` : "GETTING READY") : "RECORD THE SPLIT"}</button>
       </fieldset>
     </div>
   );

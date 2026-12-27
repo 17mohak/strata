@@ -118,7 +118,7 @@ void main() {
   float past = smoothstep(.02, -.02, d);
   float near = exp(-abs(d) * mix(.35, 1.6, uFine));
   float heat = vKind < .5 ? pow(clamp(vH * 1.5, 0., 1.), 1.4) : pow(bandAt(vT, vV, uMask), 2.2) * .85;
-  vec3 glow = uColour * heat * (.10 + .42 * past + near * (.7 + 2.6 * live));
+  vec3 glow = uColour * heat * (.10 + .42 * past + near * (.55 + 1.7 * live));
   // the seam along the top of the broken face carries the loudness of the layer
   if (vKind > .5) glow += uColour * smoothstep(.92, 1., vV) * (.10 + vLoud * 1.1) * (.35 + .75 * past + near * live * 2.);
   // pale layers would burn out long before dark ones; give each the same headroom

@@ -81,7 +81,7 @@ export function Device() {
               <div className="slides">
                 <Slide on={fly} onChange={(v) => deck.set({ fly: v, ...(v ? { view: "deck" } : {}) })}>FLY</Slide>
                 <Slide on={why} onChange={(v) => deck.set({ why: v })}>WHY IT HITS</Slide>
-                {guest && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })} label={`Faders move ${hand === "b" ? guest.title : song?.title}`}>FADERS ON 2ND SONG</Slide>}
+                {guest && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })} label={`Faders move ${hand === "b" ? guest.title : song?.title}`}>FADE SONG 2</Slide>}
               </div>
             </div>
             {LAYERS.slice(2).map((s, i) => <Strip key={s} stem={s} index={i + 3} />)}

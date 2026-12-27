@@ -1,10 +1,10 @@
 /*
- * One fixed device on a leather table. Every size is in design units: --u is 1/1600 of the width or
+ * One fixed device on a leather table. Every size is in design units: --u is 1/1740 of the width or
  * 1/860 of the height, whichever runs out first, so the hardware keeps its proportions and the
  * main screen takes whatever room is left. Light comes from the top, everywhere.
  */
 :root {
-  --u: min(0.0625vw, 0.11628dvh);
+  --u: min(calc(100vw / 1740), calc(100dvh / 860));
   --vocals: #e9e4d6;
   --other: #35d49a;
   --bass: #ffc21c;
@@ -15,7 +15,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: #120c09; color: var(--ink); -webkit-font-smoothing: antialiased; }
-body { font: 500 calc(var(--u) * 12) / 1.35 var(--mono), monospace; user-select: none; }
+body { font: 500 max(10.5px, calc(var(--u) * 12)) / 1.35 var(--mono), monospace; user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { cursor: default; }
 a { color: inherit; text-underline-offset: 3px; }
@@ -60,7 +60,7 @@ a { color: inherit; text-underline-offset: 3px; }
 
 /* engraved labels: dark cut above, lit edge below */
 h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
-  font: 800 calc(var(--u) * 9.6) / 1 var(--label), Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.09em;
+  font: 800 max(8.5px, calc(var(--u) * 9.6)) / 1 var(--label), Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.07em;
   color: #ebe8e0; text-shadow: 0 -1px 0 #000c, 0 1px 0 #ffffff24;
 }
 
@@ -75,7 +75,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
   box-shadow: inset 0 calc(var(--u) * 3) calc(var(--u) * 7) #000, inset 0 0 0 1px #000, 0 calc(var(--u) * 1) 0 #ffffff3d, 0 0 0 calc(var(--u) * 2.5) #0b0c0d, 0 0 0 calc(var(--u) * 3.2) #ffffff1c;
 }
 .lcd span { display: block; font: 700 calc(var(--u) * 18) / 1.05 var(--mono); text-shadow: 0 0 calc(var(--u) * 8) #ff8a1f99; font-variant-numeric: tabular-nums; }
-.lcd small { display: block; font: 500 calc(var(--u) * 9.5) / 1.25 var(--mono); opacity: 0.72; min-height: 1.25em; }
+.lcd small { display: block; font: 500 max(8px, calc(var(--u) * 9.5)) / 1.25 var(--mono); opacity: 0.72; min-height: 1.25em; }
 .lcd.track { flex: 1; text-align: left; }
 .lcd.track span { overflow: hidden; text-overflow: ellipsis; }
 .lcd.time { min-width: calc(var(--u) * 104); }
@@ -162,7 +162,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 
 /* ---- mixer */
 .mixer { display: flex; justify-content: space-evenly; padding: calc(var(--u) * 13) calc(var(--u) * 14) calc(var(--u) * 12); }
-.strip { flex: 0 1 calc(var(--u) * 158); display: grid; grid-template: auto minmax(0, 1fr) / auto auto auto; justify-content: center; column-gap: calc(var(--u) * 13); row-gap: calc(var(--u) * 9); }
+.strip { flex: 0 0 calc(var(--u) * 146); display: grid; grid-template: auto minmax(0, 1fr) / auto auto auto; justify-content: center; column-gap: calc(var(--u) * 13); row-gap: calc(var(--u) * 9); }
 .strip h2 { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 0.7em; }
 .strip h2::before { content: ""; width: calc(var(--u) * 14); height: calc(var(--u) * 4); border-radius: 2px; background: var(--c); box-shadow: inset 0 1px 1px #fff7, 0 0 0 1px #000a; }
 .strip .well { width: calc(var(--u) * 27); height: 100%; border-radius: calc(var(--u) * 4); padding: calc(var(--u) * 3); background: #040404; box-shadow: inset 0 calc(var(--u) * 3) calc(var(--u) * 5) #000, 0 1px 0 #ffffff3d, 0 0 0 calc(var(--u) * 1.5) #0c0d0e; position: relative; }
@@ -201,7 +201,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .key-pad { width: calc(var(--u) * 90); height: calc(var(--u) * 72); }
 .key-pad .legend { gap: calc(var(--u) * 5); }
 .key-pad b { font: 900 calc(var(--u) * 12.5) / 1 var(--label); font-stretch: 118%; letter-spacing: 0.02em; }
-.key-pad small { font: 700 calc(var(--u) * 9.5) / 1 var(--mono); opacity: 0.8; text-align: center; }
+.key-pad small { font: 700 max(8px, calc(var(--u) * 9.5)) / 1 var(--mono); opacity: 0.8; text-align: center; }
 
 /* ---- drawer */
 .drawer { flex: none; position: relative; height: calc(var(--u) * 26); z-index: 3; }
