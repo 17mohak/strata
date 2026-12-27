@@ -17,7 +17,9 @@ node --test "frontend/lib/export/**/*.test.ts"
 
 ## What each program imports
 
-Read on 27 December 2026. **None of these imports has been run.** "Documented" means the linked page says so.
+Read on 27 December 2026. "Documented" means the linked page says so. "Tested" means the import into rekordbox 7.2.17 on
+Windows, free plan, that is written up in `FEEDBACK.md` on the branch `feedback`. **Premiere Pro and DaVinci Resolve have
+not been tried.**
 
 ### rekordbox 6 and 7
 
@@ -30,14 +32,19 @@ Read on 27 December 2026. **None of these imports has been run.** "Documented" m
 | Import | Open rekordbox xml in the tree. Drag tracks from All Tracks to Collection, or a playlist to Playlists. |
 | Documented in | [7.3.0 manual][rb7] p. 19 and 46, [6.1.1 manual][rb6] p. 19 and 36 |
 
+- Tested: titles, paths with spaces, `#`, `%`, `&` and Japanese, hot cues and the beat grid all arrive. Every cue came
+  back within 0.5 ms.
 - **The path decides whether the track opens.** A web page never learns the folder of a file. Without `filePath` the
-  XML names only the file, and rekordbox lists a track it cannot find.
-- **Tracks already in the collection.** One [bug report][rb-known] measured on 7.3.0 says that importing a playlist leaves
-  the cues of such tracks alone, that Import To Collection on the tracks adds them, and that the beat grid of an
-  existing track is never replaced. The manual does not say. Test with a track that is not in the collection yet.
-- **More than ten sections.** The manual gives ten memory cues per track (7.3.0, p. 98). Every section is written.
-  UNVERIFIED what rekordbox does with the eleventh.
-- **Decimals.** `Bpm` is written with up to four. UNVERIFIED that rekordbox keeps more than two.
+  XML names only the file, and rekordbox lists a track it cannot find. Not tested.
+- **Importing a track again replaces its grid and all its cues**, also cues the DJ added by hand. Tested: rekordbox asks
+  first, and this is what Yes does. Warn before a second export. A [bug report][rb-known] on 7.3.0 describes another
+  behaviour, where a playlist import leaves such tracks alone.
+- **Ten memory cues.** Tested: rekordbox stores more, but the deck shows the first nine and the last. `memoryCues` picks
+  ten: drops, breakdowns, builds, vocal entries without a hot cue, then the rest. Sections that share a bar with a hot
+  cue are the first to go.
+- **Two decimals.** Tested: `Bpm` 83.4567 came back as 83.46. So tempos are written in hundredths, and a steady grid
+  that falls between two of them starts again with a new `TEMPO` before the error passes 3 ms.
+- rekordbox may add a hot cue of its own, `1.1Bars`, in the first free slot. That is a setting in rekordbox.
 
 ### Premiere Pro
 

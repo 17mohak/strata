@@ -11,8 +11,8 @@ const noise = (n: number, level = 0.3): Float32Array => Float32Array.from({ leng
 const sine = (n: number, hz: number, level = 0.5): Float32Array => Float32Array.from({ length: n }, (_, i) => level * Math.sin(2 * Math.PI * hz * i / RATE));
 
 /** Plays whole channels through the stretcher in blocks of 128, as a worklet would. `ratio` may change per block. */
-function stretch(song: Float32Array[], frames: number, ratio: number | ((block: number) => number), start = 0): Float32Array[] {
-  const s = new StemStretcher({ channels: song.length, sampleRate: RATE });
+function stretch(song: Float32Array[], frames: number, ratio: number | ((block: number) => number), start = 0, onsetChannels?: number[]): Float32Array[] {
+  const s = new StemStretcher({ channels: song.length, sampleRate: RATE, onsetChannels });
   s.source = (at, count, into) => into.forEach((channel, c) => {
     for (let i = 0; i < count; i++) channel[i] = song[c][at + i] ?? 0;
   });
@@ -170,6 +170,100 @@ test("stretching four stems and adding them up equals stretching the sum", (t) =
   assert.ok(worst < 1e-6);
 });
 
+/**
+ * Drums as a separator returns them, with soft attacks, a room and a crash, under a bass, chords and a voice that are as
+ * loud. This is where hits went astray on real songs (FEEDBACK.md, M1).
+ */
+function dense(seconds = 12): { hits: { at: number; loud: boolean }[]; song: Float32Array[] } {
+  const n = RATE * seconds, step = RATE * 60 / 140 / 4, hits: { at: number; loud: boolean }[] = [];
+  const [drums, bass, other, vocals] = Array.from({ length: 4 }, () => new Float32Array(n));
+  const strike = (at: number, length: number, sound: (t: number) => number): void => {
+    for (let i = 0; i < length * RATE && at + i < n; i++) drums[at + i] += Math.min(1, i / 90) * sound(i / RATE);
+  };
+  for (let i = 0; (i + 6) * step < n; i++) {
+    const at = Math.round((i + 0.5) * step + 60 * random()), beat = i % 16;
+    const kick = "x.....x...x..x.."[beat] === "x", snare = beat === 8, hat = "x.xxx.x.x.x.xxxx"[beat] === "x";
+    if (kick) strike(at, 0.35, (t) => 0.8 * Math.sin(2 * Math.PI * (48 * t + 5 * (1 - Math.exp(-t * 35)))) * Math.exp(-t * 11) + 0.2 * (random() * 2 - 1) * Math.exp(-t * 300));
+    if (snare) strike(at, 0.3, (t) => 0.4 * (random() * 2 - 1) * Math.exp(-t * 14) + 0.35 * Math.sin(2 * Math.PI * 190 * t) * Math.exp(-t * 25));
+    if (hat) strike(at, 0.06, (t) => 0.12 * (random() * 2 - 1) * Math.exp(-t * 70));
+    if (kick || snare || hat) hits.push({ at, loud: kick || snare });
+  }
+  strike(0, seconds, (t) => 0.05 * (random() * 2 - 1) * Math.exp(-t));
+  for (const [delay, level] of [[0.011, 0.2], [0.023, -0.17], [0.041, 0.13], [0.067, -0.1], [0.101, 0.07]]) {
+    for (let i = n - 1; i >= delay * RATE; i--) drums[i] += level * drums[i - Math.round(delay * RATE)];
+  }
+  let low = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE, note = [55, 55, 41.2, 49][Math.floor(t * 2) % 4], wobble = 0.5 + 0.5 * Math.sin(2 * Math.PI * 3.5 * t);
+    low += (0.02 + 0.3 * wobble ** 2) * (2 * (note * t % 1) - 1 - low);
+    bass[i] = 0.55 * Math.tanh(3 * low + Math.sin(2 * Math.PI * note * t));
+    for (const hz of [220, 277.2, 329.6, 440]) other[i] += 0.07 * (2 * (hz * 1.003 * t % 1) + 2 * (hz * 0.997 * t % 1) - 2);
+    const phase = 2 * Math.PI * (330 * t + 0.3 * Math.sin(2 * Math.PI * 5.5 * t));
+    vocals[i] = 0.3 * Math.max(0, Math.sin(2 * Math.PI * 2.3 * t)) ** 0.3 * (Math.sin(phase) + 0.6 * Math.sin(2 * phase) + 0.4 * Math.sin(3 * phase));
+  }
+  return { hits, song: [drums, bass, other, vocals] };
+}
+
+/** Where the 10 ms after a hit are found again, in milliseconds from where they belong. Infinity when nothing is alike. */
+function offTime(source: Float32Array, out: Float32Array, at: number, ratio: number): number {
+  const length = 441, due = Math.round(at / ratio);
+  let best = 0.8, found = Infinity;
+  for (let p = due - 1800; p < due + 1800; p++) {
+    let ab = 0, aa = 1e-12, bb = 1e-12;
+    for (let i = 0; i < length; i++) {
+      const x = source[at + i], y = out[p + i] ?? 0;
+      ab += x * y; aa += x * x; bb += y * y;
+    }
+    const alike = ab / Math.sqrt(aa * bb);
+    if (alike > best) { best = alike; found = p; }
+  }
+  return Math.abs(found - at / ratio) / RATE * 1000;
+}
+
+test("under a loud bass and voice, drum hits stay in time when onsets are read from the drums", (t) => {
+  const { hits, song } = dense();
+  for (const ratio of [0.92, 1.06, 1.25]) {
+    const errors = (onsetChannels?: number[], loudOnly = false): number[] => {
+      const [out] = stretch(song, song[0].length / ratio, ratio, 0, onsetChannels);
+      return hits.filter((h) => h.loud || !loudOnly).map((h) => offTime(song[0], out, h.at, ratio)).sort((a, b) => a - b);
+    };
+    const show = (e: number[]): string => `median ${e[e.length >> 1].toFixed(1)}, 90% ${e[Math.floor(e.length * 0.9)].toFixed(1)} ms`;
+    const loud = errors([0], true);
+    t.diagnostic(`ratio ${ratio}: ${show(errors([0]))}. Kicks and snares: worst ${loud[loud.length - 1].toFixed(1)} ms. Read from the sum: ${show(errors())}`);
+    assert.ok(loud[loud.length - 1] < 5, `${ratio}: a kick or snare is ${loud[loud.length - 1]} ms off`);
+  }
+});
+
+test("naming onset channels keeps the splice points shared", () => {
+  const parts = stems();
+  parts[7] = parts[2];
+  const out = stretch(parts, RATE * 4, 1.17, 0, [0, 1]);
+  assert.deepEqual(out[7], out[2]);
+  for (const wrong of [[8], [-1], [0.5]]) assert.throws(() => new StemStretcher({ channels: 8, sampleRate: RATE, onsetChannels: wrong }), RangeError);
+});
+
+test("prepare moves the reading out of the first block and changes nothing else", () => {
+  const parts = stems(3);
+  const run = (prepared: boolean): { out: Float32Array; reads: number[] } => {
+    const s = new StemStretcher({ channels: 8, sampleRate: RATE });
+    let read = 0;
+    s.source = (at, count, into) => { read++; for (let c = 0; c < 8; c++) for (let i = 0; i < count; i++) into[c][i] = parts[c][at + i] ?? 0; };
+    const out = new Float32Array(RATE), reads: number[] = [];
+    s.seek(20000);
+    if (prepared) while (!s.prepare(8)) { assert.ok(read <= 8); read = 0; }
+    for (let i = 0; i + 128 <= RATE; i += 128) {
+      read = 0;
+      s.process(parts.map((_, c) => (c ? new Float32Array(128) : out.subarray(i, i + 128))), 128, 1.3);
+      reads.push(read);
+    }
+    return { out, reads };
+  };
+  const cold = run(false), warm = run(true);
+  assert.deepEqual(warm.out, cold.out);
+  assert.ok(cold.reads[0] > 70, `${cold.reads[0]} reads`);
+  assert.ok(Math.max(...warm.reads) <= 4, `${Math.max(...warm.reads)} reads`);
+});
+
 test("ratio 1 is bit for bit the source, from any starting point", () => {
   const parts = stems(3);
   for (const start of [0, 12345]) {
@@ -205,7 +299,7 @@ test("silence around the song and extreme ratios are safe", () => {
 /** Eight channels that loop, so a test can run for as long as it likes. */
 function deck(): { s: StemStretcher; out: Float32Array[] } {
   const parts = stems(4), n = parts[0].length;
-  const s = new StemStretcher({ channels: 8, sampleRate: RATE });
+  const s = new StemStretcher({ channels: 8, sampleRate: RATE, onsetChannels: [0, 1] });
   s.source = (at, count, into) => {
     for (let c = 0; c < 8; c++) for (let i = 0; i < count; i++) into[c][i] = parts[c][((at + i) % n + n) % n];
   };
@@ -217,15 +311,16 @@ test("playing allocates nothing once the engine has compiled it", (t) => {
   const slow = 0.8, fast = 1.7;
   const play = (blocks: number): void => { for (let i = 0; i < blocks; i++) s.process(out, 128, i % 3000 < 1500 ? slow : fast); };
   // Handovers are rare, so their code stays interpreted for a while, and interpreted code boxes fractional numbers.
-  play(200_000);
-  const perBlock = Array.from({ length: 5 }, () => {
+  const perBlock: number[] = [];
+  const quiet = (): boolean => perBlock.length >= 3 && perBlock.slice(-3).every((bytes) => Math.abs(bytes) < 1);
+  play(100_000);
+  while (!quiet() && perBlock.length < 40) {
     const before = process.memoryUsage().heapUsed;
     play(20_000);
-    return Math.abs(process.memoryUsage().heapUsed - before) / 20_000;
-  });
-  t.diagnostic(`heap growth per block: ${perBlock.map((b) => b.toFixed(2)).join(", ")} bytes`);
-  // The other tests of this file share the heap, so the quietest run counts.
-  assert.ok(Math.min(...perBlock) < 1);
+    perBlock.push((process.memoryUsage().heapUsed - before) / 20_000);
+  }
+  t.diagnostic(`quiet after ${100_000 + (perBlock.length - 3) * 20_000} blocks, then ${perBlock.slice(-3).map((b) => b.toFixed(2)).join(", ")} bytes per block`);
+  assert.ok(quiet(), `heap growth per block: ${perBlock.map((b) => b.toFixed(2)).join(", ")} bytes`);
 });
 
 test("cost per block of 128 frames, 8 channels, in Node", (t) => {

@@ -1,6 +1,7 @@
 # Strata modules: report
 
 Interim: packages A, B and C. Replies and defects: write them in `FEEDBACK.md` at the root of the repository, on any branch.
+The first round of feedback is answered at the end.
 
 One setting is needed: imports end in `.ts`, so `frontend/tsconfig.json` needs `"allowImportingTsExtensions": true`.
 With that flag the code passes the repository's own compiler options and ESLint rules.
@@ -13,27 +14,21 @@ Beat grids, cues and markers for rekordbox, Premiere Pro and DaVinci Resolve, pl
 node --test "frontend/lib/export/**/*.test.ts"
 ```
 
-45 tests, 45 pass, on Node 24.24.0 (Linux).
+50 tests, 50 pass, on Node 24.24.0 (Linux).
 
 Checked with other people's software as well:
 
+- rekordbox 7.2.17 imports the XML. That test was done on the owner's side and is written up in `FEEDBACK.md`, for the
+  version before the fixes below.
 - pyrekordbox 0.5.0 reads the rekordbox XML. Titles, paths and downbeats match.
-- OpenTimelineIO 0.18.1 reads the Final Cut XML at all eight rates and finds every marker on its frame. Its drop-frame
-  timecode agrees with this code on 10,000 frames at 29.97 and 59.94.
+- OpenTimelineIO 0.18.1 reads the Final Cut XML at all eight rates and finds every section marker on its frame. Its
+  drop-frame timecode agrees with this code on 10,000 frames at 29.97 and 59.94.
 - Every Final Cut XML file is valid against Apple's published version 5 DTD (xmllint).
 - libsndfile and ffprobe read the WAV files, loop cues included. unzip and Python's zipfile verify the ZIP.
-- Share link: 682 characters for a steady 242 s song, 2,805 for a deliberately busy one (512 jittered beats, 255 chords
-  that never repeat). Both are synthetic.
+- Share link: 682 characters for a steady 242 s song, 2,805 for a deliberately busy one. Both are synthetic.
 
-Never run: any import into rekordbox, Premiere Pro or DaVinci Resolve. `frontend/lib/export/README.md` lists what is
-documented and what is UNVERIFIED for each.
-
-Check first in rekordbox 7:
-
-1. A track that is not in the collection yet. Existing tracks may keep their old cues and grid.
-2. `filePath` set to the real path. Without it rekordbox lists a track it cannot open.
-3. A song with more than ten sections. The manual gives ten memory cues per track.
-4. The tempo of a song that is not at a whole BPM. `Bpm` has up to four decimals, and rekordbox may keep only two.
+Never run: any import into Premiere Pro or DaVinci Resolve. `frontend/lib/export/README.md` lists what is documented,
+tested and UNVERIFIED for each.
 
 ## B. `frontend/lib/mix/`
 
@@ -44,35 +39,36 @@ that changes tempo without changing pitch.
 node --test "frontend/lib/mix/**/*.test.ts"
 ```
 
-34 tests, 34 pass, on Node 24.24.0 (Linux). Measured on synthetic signals, at ratios from 0.5 to 2:
+37 tests, 37 pass, on Node 24.24.0 (Linux). Measured on synthetic signals:
 
 | Stretcher | Result |
 | --- | --- |
 | Pitch of a tone, 41 Hz to 4.2 kHz | within 0.32 cents (asked: 3) |
 | Clicks, 86 ms and 370 ms apart | each played once, within 0.011 ms (asked: 5 ms) |
+| Kicks and snares under a loud bass, chords and voice, `onsetChannels` set | worst 0.5 ms |
 | Four stems stretched and summed, against the sum stretched | differ by 1.3e-7 at most |
 | Ratio 1 | bit for bit the source |
-| Cost, 8 channels, 128 frames, **in Node, not in a browser** | mean 7 to 19 µs, 99% under 100 µs, of 2,902 µs available |
+| Cost, 8 channels, 128 frames, **in Node, not in a browser** | mean 7 to 34 µs over several runs, of 2,902 µs available |
 
-Never done: nobody has listened to it, and it has not run inside an AudioWorklet or on real music.
+Never done: nobody has listened to it, and it has not run inside an AudioWorklet.
 
 How to use it:
 
 - `planMix(a, b, { bBar })` returns plans, best first. Each has its reasons as data and its own `warp`.
   `timeInA(plan.warp, t)` and `timeInB(plan.warp, t)` convert between the songs. `warp[i].ratio` is the speed for the
-  stretcher from that point on. Two steady songs have one point.
+  stretcher from that point on. `plan.tempo.percent` is the size of the tempo change. How much is too much is left to
+  the app.
 - `findClashes(plan, a, b, levelsA, levelsB)` takes one of those plans.
-- Feed `StemStretcher.source` the raw stems and apply mutes and volumes after it. It decides its cuts from the sum of
-  what it reads, so a muted input would move them.
-- `seek` does not fade. The caller hides the jump.
+- Create the stretcher with `onsetChannels: [0, 1]` when those are the drums. Feed it the raw stems and apply mutes and
+  volumes after it.
+- After `seek`, call `prepare(8)` once per block until it returns true, then start. `seek` does not fade. The caller
+  hides the jump.
 
 Decisions:
 
 - A candidate's score is a weighted mean: landing on a section start 3, section edges that meet 4, bars in the same kind
   of section 2, length of the overlap 1. These weights are a judgement, not a measurement.
 - A plan does not look at clashes. Run `findClashes` on each plan to rank by them.
-- Severity is the quieter clashing part against the louder of the two full mixes, as amplitude. It reaches 1 only when
-  that part is the whole mix. Not tried on real songs.
 - 9B counts as "far" from 8A, because the contract has four relations. `sharedNotes` shows that it is mild: 6 of 7.
 - A steady grid is read as one straight line, so rounded beat times do not make the speed flutter.
 
@@ -109,3 +105,15 @@ Decisions:
 - If Modal restarts a job, it gives up. The money reserved covers one run.
 - The ledger has to be opened once by hand. One that vanished must not come back empty by itself.
 - All four stems are turned down together if one would clip, so they still add up to the song. `gain` says by how much.
+
+## Feedback of 27 December, answered
+
+| | Done |
+| --- | --- |
+| E1 | At most ten memory cues, in the suggested order. `memoryCues(analysis)` returns them, so the app can show what is sent. This departs from "every section becomes a memory cue". |
+| E2 | Tempos in hundredths of a BPM. A steady grid that falls between two of them gets a new `TEMPO` before the error passes 3 ms: three for 83.4567 BPM over 60 bars. This departs from "one `TEMPO` node when steady". **Not imported into rekordbox yet.** |
+| E3 | In the export README. |
+| E4 | Section cues sit at `barTime(grid, section.bar)`, in all three formats. |
+| M1 | Confirmed on a synthetic dense mix: read from the sum, the median error was 2 to 4.5 ms. With `onsetChannels: [0, 1]` it is 0.1 ms or less. Quiet hits under a ringing crash can still be up to 20 ms off. **Please measure again on the three songs.** |
+| M2 | Confirmed: the first block after `seek` reads 75 blocks at once. `prepare()` moves that out of the way. |
+| M3 | No new flag. `plan.tempo.percent` holds the number. |
