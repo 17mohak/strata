@@ -50,6 +50,10 @@ def main():
         save("packed", m._magnitude(m._spec(mix))[0])
         save("stems", m(mix)[0])
     save("filterbank", madmom_spec(x.mean(1)))
+    import librosa
+
+    y = librosa.resample(x.mean(1), orig_sr=44100, target_sr=22050)
+    save("cqt", np.abs(librosa.cqt(y, sr=22050, n_bins=144, bins_per_octave=24, hop_length=2048)).T)
 
 
 main()

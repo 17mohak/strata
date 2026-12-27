@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { separateWindow, packedSpectrogram, SEGMENT } from "../../frontend/lib/engine/separate.ts";
 import { BANDS, frameCount, logFilterbank } from "../../frontend/lib/engine/spectrogram.ts";
 import { STEMS } from "../../frontend/lib/engine/types.ts";
+import { CQT_BINS, CQT_HOP, constantQ, decimate } from "../../frontend/lib/engine/cqt.ts";
 import { loadModel } from "../node/ort.mts";
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "work", "parity");
@@ -33,6 +34,17 @@ for (let i = 0; i < SEGMENT; i++) mono[i] = (clip[i] + clip[SEGMENT + i]) / 2;
 const fb = new Float32Array(frameCount(SEGMENT) * BANDS);
 logFilterbank(mono, fb);
 check("log filterbank vs madmom", read("filterbank"), fb, 80);
+
+{
+  const half = decimate(mono);
+  const want = read("cqt"), frames = want.length / CQT_BINS;
+  const t = performance.now();
+  const got = constantQ(half, Array.from({ length: frames }, (_, i) => i * CQT_HOP));
+  console.log(`     CQT of 7.8 s in ${(performance.now() - t).toFixed(0)} ms`);
+  // compare what the model sees: log magnitudes, away from the clip's edges
+  const edge = 12 * CQT_BINS, lg = (a: Float32Array) => a.slice(edge, -edge).map((v) => Math.log(v + 1e-3));
+  check("log CQT vs librosa", lg(want), lg(got), 25);
+}
 
 // DirectML is left out on purpose: on the Radeon 780M it returns garbage for this graph (-80 dB or NaN).
 const runs = (process.argv[2] ?? "htdemucs_fp16:webgpu").split(",").map((r) => r.split(":") as [string, "webgpu" | "cpu" | "dml"]);

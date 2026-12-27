@@ -35,3 +35,6 @@ engine/work/
 # Raw renders (web versions live in frontend/public/hw)
 art/out/
 art/_*.py
+
+# Drop zone for work handed over by other agents; reviewed before it moves into the tree
+inbox/

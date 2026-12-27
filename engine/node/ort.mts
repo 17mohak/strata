@@ -8,7 +8,8 @@ const MODELS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "wo
 
 export async function loadModel(name: string, provider: "dml" | "cpu" | "webgpu" = "cpu", threads = 6): Promise<Model & { release(): Promise<void> }> {
   const session = await ort.InferenceSession.create(path.join(MODELS, `${name}.onnx`), {
-    executionProviders: [provider],
+    // STRATA_GPU=low-power picks the integrated GPU when a discrete one is throttled
+    executionProviders: [provider === "webgpu" ? ({ name: "webgpu", powerPreference: process.env.STRATA_GPU ?? "high-performance" } as never) : provider],
     graphOptimizationLevel: "all",
     intraOpNumThreads: threads,
     logSeverityLevel: 3,
