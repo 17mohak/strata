@@ -11,13 +11,13 @@ export function Header({ onLoad }: { onLoad: () => void }) {
   const song = useStore(deck, (s) => s.song), a = useStore(deck, (s) => s.analysis), clicks = useStore(deck, (s) => s.clicks);
   const time = useRef<HTMLSpanElement>(null), left = useRef<HTMLSpanElement>(null);
   useTick(() => {
-    const t = controls.position, d = deck.get().song?.duration ?? 0;
+    const t = controls.position, d = deck.get().total;
     const x = clock(t), y = d ? `-${clock(d - t)}` : "";
     if (time.current && time.current.textContent !== x) time.current.textContent = x;
     if (left.current && left.current.textContent !== y) left.current.textContent = y;
   });
   const user = useStore(account, (s) => s.user), standIn = useStore(account, (s) => s.standIn);
-  const sure = a && a.key.confidence >= 0.35, steady = a?.grid.steady;
+  const sure = a && a.key.confidence >= 0.5, steady = a?.grid.steady;
   return (
     <header className="plate head">
       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,33 +1,40 @@
 /** GLSL for the layers. Shared helpers first, then one program per kind of object. */
-const common = /* glsl */ `
-uniform sampler2D uBands, uBandsLow, uLevel, uMarks;
-uniform float uDur, uT0, uT1, uPlay, uFine, uSolid, uTime, uSplit;
-uniform vec4 uGain;   // eased fader/mute/solo per layer
-uniform vec4 uLive;   // what each layer is doing right now
+const ground = (x: "" | "2") => /* glsl */ `
+uniform sampler2D uBands${x}, uBandsLow${x}, uLevel${x};
+uniform float uDur${x};
+uniform vec4 uGain${x};   // eased fader/mute/solo per layer
+uniform vec4 uLive${x};   // what each layer is doing right now
 
-float bandAt(float t, float v, vec4 mask) {
-  float x = t / uDur;
-  float a = dot(texture2D(uBandsLow, vec2(x, v)), mask);
-  float b = dot(texture2D(uBands, vec2(x, v)), mask);
+float bandAt${x}(float t, float v, vec4 mask) {
+  float x = t / uDur${x};
+  float a = dot(texture2D(uBandsLow${x}, vec2(x, v)), mask);
+  float b = dot(texture2D(uBands${x}, vec2(x, v)), mask);
   return mix(a, b, uFine);
 }
-float loudAt(float t, vec4 mask) {
+float loudAt${x}(float t, vec4 mask) {
   // a few taps: contours of rock are smooth even when the music is not
-  float x = t / uDur, w = mix(1.1, 0.28, uFine) / uDur;
+  float x = t / uDur${x}, w = mix(1.1, 0.28, uFine) / uDur${x};
   float s = 0.;
-  s += dot(texture2D(uLevel, vec2(x - 2. * w, .5)), mask) * .1;
-  s += dot(texture2D(uLevel, vec2(x - w, .5)), mask) * .22;
-  s += dot(texture2D(uLevel, vec2(x, .5)), mask) * .36;
-  s += dot(texture2D(uLevel, vec2(x + w, .5)), mask) * .22;
-  s += dot(texture2D(uLevel, vec2(x + 2. * w, .5)), mask) * .1;
+  s += dot(texture2D(uLevel${x}, vec2(x - 2. * w, .5)), mask) * .1;
+  s += dot(texture2D(uLevel${x}, vec2(x - w, .5)), mask) * .22;
+  s += dot(texture2D(uLevel${x}, vec2(x, .5)), mask) * .36;
+  s += dot(texture2D(uLevel${x}, vec2(x + w, .5)), mask) * .22;
+  s += dot(texture2D(uLevel${x}, vec2(x + 2. * w, .5)), mask) * .1;
   return s;
 }
 `;
+const common = /* glsl */ `
+uniform sampler2D uMarks, uClash;
+uniform float uT0, uT1, uPlay, uFine, uSolid, uTime, uSplit, uTotal;
+uniform vec4 uBoth;       // how audible a layer is in both songs at once
+/** Clash of the masked layer at a time, 0 when either side is faded out. */
+float clashAt(float t, vec4 mask) { return dot(texture2D(uClash, vec2(t / uTotal, .5)) * uBoth, mask); }
+${ground("")}`;
 
 export const slabVertex = /* glsl */ `
 ${common}
 uniform vec4 uMask;
-uniform float uLen, uDepth, uBase, uThick, uRelief, uIndex, uShake;
+uniform float uLen, uDepth, uBase, uThick, uRelief, uIndex, uShake, uFrom, uTo, uSlide;
 attribute float kind;      // 0 top, 1 front face, 2 far cap, 3 near cap
 varying vec3 vNormal2, vWorld;
 varying float vT, vV, vH, vKind, vLoud;
@@ -46,8 +53,8 @@ float lift(float t, float v) {
 void main() {
   float u = position.x, v = position.y;
   float t = mix(uT0, uT1, u);
-  if (kind > 1.5) t = kind > 2.5 ? max(uT0, 0.) : min(uT1, uDur);
-  float x = (t - mix(uT0, uT1, .5)) / (uT1 - uT0) * uLen;
+  if (kind > 1.5) t = kind > 2.5 ? max(uT0, uFrom) : min(uT1, uTo);
+  float x = (t - mix(uT0, uT1, .5)) / (uT1 - uT0) * uLen + uSlide;
   float z = (.5 - v) * uDepth;
   float rag = (sin(t * 1.9 + uIndex * 5.) * .5 + sin(t * 4.3 + uIndex * 2.) * .3 + sin(t * 9.7) * .2) * mix(1., .35, uFine);
   float top = uBase + uThick * .5, bottom = uBase - uThick * .5 - rag * .16 * (1. - uSolid);
@@ -82,12 +89,12 @@ ${common}
 uniform vec4 uMask;
 uniform vec3 uColour;
 uniform sampler2D uRock;
-uniform float uIndex, uCrack, uThick, uLen;
+uniform float uIndex, uCrack, uThick, uLen, uFrom, uTo, uGuest;
 varying vec3 vNormal2, vWorld;
 varying float vT, vV, vH, vKind, vLoud;
 
 void main() {
-  if (vT < 0. || vT > uDur) discard;
+  if (vT < uFrom - .001 || vT > uTo + .001) discard;
   float gain = dot(uGain, uMask), live = dot(uLive, uMask);
   vec3 n = normalize(vNormal2);
   vec2 ruv = vKind < .5 ? vec2(vWorld.x * .16, vWorld.z * .22) : vec2(vWorld.x * .16 + vWorld.z * .1, vWorld.y * .34 + uIndex * .37 * (1. - uSolid));
@@ -122,6 +129,18 @@ void main() {
   float w = (uT1 - uT0) / uLen;
   float blade = smoothstep(w * .045, 0., abs(d));
   col += mix(uColour, vec3(1.), .6) * blade * (1. - uSolid * .55) * (.6 + live);
+
+  // the second song is cut with hatching, as a different rock is drawn on a geologist's section
+  if (uGuest > .5 && vKind > .5) col *= .62 + .38 * smoothstep(.32, .5, abs(fract(vWorld.x * 1.5 + vWorld.y * 1.5) - .5) * 1.6);
+
+  // where the two songs fight, the faces that look at each other burn red
+  float cl = clashAt(vT, uMask);
+  if (cl > .003) {
+    float facing = uGuest > .5 ? (vKind < .5 ? .75 : smoothstep(.2, 1., vV)) : (vKind < .5 ? .12 : smoothstep(.8, 0., vV));
+    vec3 red = vec3(1., .10, .06);
+    col = mix(col, red * (.10 + .9 * dot(col, vec3(.4, .5, .2))), min(1., cl * 1.4) * facing);
+    col += red * cl * facing * (.30 + .5 * near + 1.6 * near * live);
+  }
 
   vec4 m = texture2D(uMarks, vec2(vT / uDur, .5));
   if (vKind < .5) col = mix(col, vec3(.85, .8, .72) * .55, m.r * .55 * (1. - uSolid));
@@ -221,60 +240,80 @@ void main() {
   gl_FragColor = vec4(vec3(1., .88, .72) * vA * pow(max(0., 1. - d), 2.), 1.);
 }`;
 
+/** One song's layers face-on. `y` is the height above its own floor: the second song hangs from the ceiling, so its floor is up there. */
+const paint = (x: "" | "2") => /* glsl */ `
+vec4 thickness${x}(float t) {
+  vec4 l = vec4(loudAt${x}(t, vec4(1.,0.,0.,0.)), loudAt${x}(t, vec4(0.,1.,0.,0.)), loudAt${x}(t, vec4(0.,0.,1.,0.)), loudAt${x}(t, vec4(0.,0.,0.,1.)));
+  l = pow(l, vec4(1.25));
+  return (.018 + l * vec4(.27, .27, .24, .30)) * (.10 + .90 * uGain${x}) * mix(1., .56, uStack);
+}
+/** Height of the whole stack in the last component. */
+vec4 paint${x}(float t, float y, float px, float solid) {
+  vec4 th = thickness${x}(t);
+  float y3 = th.a, y2 = y3 + th.b, y1 = y2 + th.g, y0 = y1 + th.r;   // tops: drums, bass, other, vocals
+  float lo, hi; vec3 c; vec4 mask; float gain; float idx;
+  if (y < y3)      { lo = 0.; hi = y3; c = uCol[3]; mask = vec4(0.,0.,0.,1.); gain = uGain${x}.a; idx = 3.; }
+  else if (y < y2) { lo = y3; hi = y2; c = uCol[2]; mask = vec4(0.,0.,1.,0.); gain = uGain${x}.b; idx = 2.; }
+  else if (y < y1) { lo = y2; hi = y1; c = uCol[1]; mask = vec4(0.,1.,0.,0.); gain = uGain${x}.g; idx = 1.; }
+  else             { lo = y1; hi = y0; c = uCol[0]; mask = vec4(1.,0.,0.,0.); gain = uGain${x}.r; idx = 0.; }
+  if (y < 0. || y >= y0) return vec4(0., 0., 0., y0);
+  float d = t - uPlay, past = smoothstep(px, -px, d);
+  float live = dot(uLive${x}, mask), near = exp(-abs(d) / (uT1 - uT0) * 60.);
+  float v = (y - lo) / max(1e-4, hi - lo);
+  float h = (hi - lo) * uSize.y;
+  // bedding follows the contour of the layer instead of running flat across it
+  float along = vUv2.x * uSize.x / 420. + uScroll, bed = (y * .55 + v * (hi - lo) * .45) * uSize.y / 300. + idx * .31;
+  float rock = mix(texture2D(uRock, vec2(along, bed)).r, texture2D(uRock, vec2(along * 3.1, bed * 3.3)).r, .4);
+  float ore = pow(bandAt${x}(t, v, mask), 1.6);
+  vec3 stone = mix(c, vec3(.42, .41, .40), solid);
+  float body = mix(.20 + ore * .95, .30 + .5 * pow(bandAt${x}(t, y / max(.01, y0), vec4(.25)), 1.4), solid);
+  vec3 col = stone * body * (rock * 1.35);
+  ${x ? "col *= .66 + .34 * smoothstep(.3, .5, abs(fract((vUv2.x * uSize.x + vUv2.y * uSize.y) / 9.) - .5) * 1.6);" : ""}
+  // lit from above: top lip catches light, foot of the layer sits in shadow
+  float lip = smoothstep(2.6, 0., (hi - y) * uSize.y), foot = smoothstep(min(14., h * .5), 0., (y - lo) * uSize.y);
+  col = mix(col, stone * 1.15 + .12, lip * mix(.85, idx < .5 ? .6 : 0., solid));
+  col *= 1. - foot * mix(.72, idx > 2.5 ? .7 : 0., solid);
+  col *= mix(.50, 1., past) * mix(.35, 1., mix(gain, 1., solid));
+  col += c * (ore * .9 + lip * .5) * near * (.25 + live * 2.2) * gain * (1. - solid) * min(1., .55 / max(.2, dot(c, vec3(.3, .55, .15))));
+  float cl = clashAt(t, mask);
+  vec3 red = vec3(1., .10, .06);
+  col = mix(col, red * (.08 + 1.1 * dot(col, vec3(.4, .5, .2))), min(.92, cl * 1.5));
+  col += red * cl * (.05 + near * (.3 + live));
+  return vec4(col, y0);
+}
+`;
+
 /** The cross-section: the same layers face-on, drawn per pixel so every contour is sharp. */
 export const sectionFragment = /* glsl */ `
 ${common}
+${ground("2")}
 uniform vec3 uCol[4];
 uniform sampler2D uRock;
 uniform vec2 uSize;
-uniform float uOpacity, uScroll;
+uniform float uOpacity, uScroll, uStack, uSlide2, uFrom2, uTo2;
 varying vec2 vUv2;
-
-vec4 thickness(float t) {
-  vec4 l = vec4(loudAt(t, vec4(1.,0.,0.,0.)), loudAt(t, vec4(0.,1.,0.,0.)), loudAt(t, vec4(0.,0.,1.,0.)), loudAt(t, vec4(0.,0.,0.,1.)));
-  l = pow(l, vec4(1.25));
-  return (.018 + l * vec4(.27, .27, .24, .30)) * (.10 + .90 * uGain);
-}
-
+${paint("")}
+${paint("2")}
 void main() {
-  float t = mix(uT0, uT1, vUv2.x);
-  float y = vUv2.y;
+  float t = mix(uT0, uT1, vUv2.x), px = (uT1 - uT0) / uSize.x, y = vUv2.y - .055;
   vec3 col = vec3(.0045, .005, .0055);
+  float roof = 1. - 36. / uSize.y, top = 0., low = roof;
   if (t >= 0. && t <= uDur) {
-    float px = (uT1 - uT0) / uSize.x;
-    vec4 th = thickness(t);
-    float floorY = .055;
-    float y3 = floorY + th.a, y2 = y3 + th.b, y1 = y2 + th.g, y0 = y1 + th.r;   // tops: drums, bass, other, vocals
-    float slope = (dot(thickness(t + px * 2.), vec4(1.)) - dot(thickness(t - px * 2.), vec4(1.))) * uSize.y / 4.;
-    float lo, hi; vec3 c; vec4 mask; float gain; float idx;
-    if (y < y3)      { lo = floorY; hi = y3; c = uCol[3]; mask = vec4(0.,0.,0.,1.); gain = uGain.a; idx = 3.; }
-    else if (y < y2) { lo = y3; hi = y2; c = uCol[2]; mask = vec4(0.,0.,1.,0.); gain = uGain.b; idx = 2.; }
-    else if (y < y1) { lo = y2; hi = y1; c = uCol[1]; mask = vec4(0.,1.,0.,0.); gain = uGain.g; idx = 1.; }
-    else             { lo = y1; hi = y0; c = uCol[0]; mask = vec4(1.,0.,0.,0.); gain = uGain.r; idx = 0.; }
-    float d = t - uPlay, past = smoothstep(px, -px, d);
-    float live = dot(uLive, mask), near = exp(-abs(d) / (uT1 - uT0) * 60.);
-    if (y >= floorY && y < y0) {
-      float v = (y - lo) / max(1e-4, hi - lo);
-      float h = (hi - lo) * uSize.y;
-      // bedding follows the contour of the layer instead of running flat across it
-      float along = vUv2.x * uSize.x / 420. + uScroll, bed = (y * .55 + v * (hi - lo) * .45) * uSize.y / 300. + idx * .31;
-      float rock = mix(texture2D(uRock, vec2(along, bed)).r, texture2D(uRock, vec2(along * 3.1, bed * 3.3)).r, .4);
-      float ore = pow(bandAt(t, v, mask), 1.6);
-      vec3 stone = mix(c, vec3(.42, .41, .40), uSolid);
-      float body = mix(.20 + ore * .95, .30 + .5 * pow(bandAt(t, y / max(.01, y0), vec4(.25)), 1.4), uSolid);
-      col = stone * body * (rock * 1.35);
-      // lit from above: top lip catches light, foot of the layer sits in shadow
-      float lip = smoothstep(2.6, 0., (hi - y) * uSize.y), foot = smoothstep(min(14., h * .5), 0., (y - lo) * uSize.y);
-      col = mix(col, stone * 1.15 + .12, lip * mix(.85, idx < .5 ? .6 : 0., uSolid));
-      col *= 1. - foot * mix(.72, idx > 2.5 ? .7 : 0., uSolid);
-      col *= mix(.50, 1., past) * mix(.35, 1., mix(gain, 1., uSolid));
-      col += c * (ore * .9 + lip * .5) * near * (.25 + live * 2.2) * gain * (1. - uSolid) * min(1., .55 / max(.2, dot(c, vec3(.3, .55, .15))));
-    } else if (y >= y0) {
-      // air above the ground, with a little light spilling off the surface
-      float a = (y - y0) * uSize.y;
-      col += uCol[0] * exp(-a / 26.) * .035 * (1. - uSolid);
-    }
-    vec4 m = texture2D(uMarks, vec2(t / uDur, .5));
+    vec4 a = paint(t, y, px, uSolid);
+    top = a.w;
+    // air above the ground, with a little light spilling off the surface
+    if (y >= top) a.rgb = uCol[0] * exp(-(y - top) * uSize.y / 26.) * .035 * (1. - uSolid);
+    if (y >= 0.) col += a.rgb;
+  }
+  float t2 = t - uSlide2;
+  if (uStack > .001 && t2 >= uFrom2 && t2 <= uTo2) {
+    float hang = roof + (1. - uStack) * .6 - vUv2.y;
+    vec4 b = paint2(t2, hang, px, 0.);
+    low = roof - b.w;
+    if (hang >= 0. && hang < b.w && (y >= top || y < 0.)) col = b.rgb;
+    // between them the air glows where they clash
+    float any = max(clashAt(t, vec4(1.,0.,0.,0.)), max(clashAt(t, vec4(0.,1.,0.,0.)), clashAt(t, vec4(0.,0.,1.,0.))));
+    if (y >= top && hang >= b.w) col += vec3(1., .10, .06) * any * (.035 + .06 * exp(-abs(t - uPlay) / (uT1 - uT0) * 60.));
   }
   gl_FragColor = vec4(col, uOpacity);
 }`;

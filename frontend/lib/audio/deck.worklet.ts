@@ -20,6 +20,8 @@ const FROM_PCM = HEADROOM / 32768;
 class Deck extends AudioWorkletProcessor {
   private left: (Int16Array | null)[] = Array(SLOTS).fill(null);
   private right: (Int16Array | null)[] = Array(SLOTS).fill(null);
+  /** where on the deck's clock each slot begins */
+  private base = new Int32Array(SLOTS);
   private frames = 0;
   private pos = 0;
   private playing = false;
@@ -53,10 +55,18 @@ class Deck extends AudioWorkletProcessor {
       case "load":
         this.left.fill(null);
         this.right.fill(null);
+        this.base.fill(0);
         this.frames = m.frames;
         this.pos = this.rate = this.wraps = 0;
         this.playing = false;
         this.loop = null;
+        break;
+      case "extend":
+        this.frames = m.frames;
+        if (this.pos >= m.frames) this.jump(Math.max(0, m.frames - 1));
+        break;
+      case "clear":
+        for (const s of m.slots) this.left[s] = this.right[s] = null;
         break;
       case "unload":
         this.left.fill(null);
@@ -70,11 +80,16 @@ class Deck extends AudioWorkletProcessor {
           this.right[m.slot] = m.right;
           break;
         }
-        this.left[m.slot] ??= new Int16Array(this.frames);
-        this.right[m.slot] ??= new Int16Array(this.frames);
-        const n = Math.min(m.left.length, this.frames - m.at);
-        this.left[m.slot]!.set(m.left.subarray(0, n), m.at);
-        this.right[m.slot]!.set(m.right.subarray(0, n), m.at);
+        if (!this.left[m.slot]) {
+          const [from, length] = m.room ?? [0, this.frames];
+          this.left[m.slot] = new Int16Array(length);
+          this.right[m.slot] = new Int16Array(length);
+          this.base[m.slot] = from;
+        }
+        const L = this.left[m.slot]!, at = m.at - this.base[m.slot], n = Math.min(m.left.length, L.length - at);
+        if (n <= 0) break;
+        L.set(m.left.subarray(0, n), at);
+        this.right[m.slot]!.set(m.right.subarray(0, n), at);
         break;
       }
       case "play":
@@ -120,16 +135,16 @@ class Deck extends AudioWorkletProcessor {
 
   /** Mix `n` frames of every layer into the bus, from `pos` at `rate`, under a linear ramp of gain. */
   private render(pos: number, rate: number, n: number, at: number, from: number, to: number, meter: boolean): number {
-    const { busL, busR, frames } = this;
+    const { busL, busR } = this;
     const exact = rate === 1 && Number.isInteger(pos);
     for (let s = 0; s < SLOTS; s++) {
       const L = this.left[s], R = this.right[s];
       if (!L || !R) continue;
-      const g1 = this.goal[s];
+      const g1 = this.goal[s], frames = L.length;
       let g = this.gain[s];
       if (g < 1e-5 && g1 < 1e-5) continue;
       const k = this.glide[s];
-      let p = pos, ramp = from, peak = this.peak[s], sl = 0, sr = 0;
+      let p = pos - this.base[s], ramp = from, peak = this.peak[s], sl = 0, sr = 0;
       const step = (to - from) / n;
       for (let i = 0; i < n; i++, p += rate, ramp += step) {
         g += (g1 - g) * k;

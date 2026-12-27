@@ -3,6 +3,7 @@
 import * as ort from "onnxruntime-web/webgpu";
 import { toPcm } from "../audio/protocol.ts";
 import { analyse } from "../engine/analyse.ts";
+import { DNA_SIZE, fingerprint } from "../engine/dna.ts";
 import { structureInput } from "../engine/features.ts";
 import { makeRelief } from "../engine/relief.ts";
 import { separate } from "../engine/separate.ts";
@@ -50,6 +51,7 @@ function wrap(session: ort.InferenceSession): Model {
 }
 
 async function pickDevice(): Promise<Device> {
+  if (noGpu) return { kind: "cpu", threads: ort.env.wasm.numThreads ?? 1 };
   const adapter = await (navigator as Navigator & { gpu?: { requestAdapter(): Promise<{ features: Set<string>; info?: { vendor: string; architecture: string } } | null> } }).gpu
     ?.requestAdapter()
     .catch(() => null);
@@ -59,6 +61,8 @@ async function pickDevice(): Promise<Device> {
 }
 
 let current = 0;
+/** ?gpu=off in the address, to try the path of a device without WebGPU */
+const noGpu = self.name === "no-gpu";
 let stop: AbortController | null = null;
 const sessions = new Map<string, Promise<Model>>();
 /** bytes on their way, all models together, so one honest total is shown */
@@ -139,8 +143,37 @@ async function split(m: Extract<ToWorker, { type: "split" }>) {
   }
 }
 
+/** Everything after the split, for layers that came back from the cloud. */
+async function listen({ job, stems, modelBase }: Extract<ToWorker, { type: "analyse" }>) {
+  const started = performance.now();
+  current = job;
+  try {
+    const [structure, chords] = await Promise.all([load(modelBase, "structure1", "wasm", job), load(modelBase, "chords", "wasm", job)]);
+    incoming.clear();
+    say({ type: "relief", job, relief: makeRelief(structureInput(stems).data), upTo: 0 });
+    const result = await analyse(stems, { structure, chords }, (text) => say({ type: "stage", job, text }));
+    if (job === current) say({ type: "result", job, ...result, seconds: (performance.now() - started) / 1000 });
+  } catch (e) {
+    say({ type: "failed", job, message: (e as Error).message });
+  }
+}
+
+async function dna({ job, stems, modelBase }: Extract<ToWorker, { type: "dna" }>) {
+  try {
+    const clap = await load(modelBase, "clap_q8", "wasm", job);
+    incoming.clear();
+    const d = await fingerprint(stems, clap, 3, (done, of) => say({ type: "dna", job, raw: null, done, of })), raw = new Float32Array(4 * DNA_SIZE);
+    STEMS.forEach((s, k) => d[s] && raw.set(d[s], k * DNA_SIZE));
+    say({ type: "dna", job, raw, done: 1, of: 1 }, [raw.buffer]);
+  } catch (e) {
+    say({ type: "dna", job, raw: null, done: 0, of: 0, message: (e as Error).message });
+  }
+}
+
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   if (e.data.type === "split") void split(e.data);
+  else if (e.data.type === "dna") void dna(e.data);
+  else if (e.data.type === "analyse") void listen(e.data);
   else {
     stop?.abort();
     current = 0;

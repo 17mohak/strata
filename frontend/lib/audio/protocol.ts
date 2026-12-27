@@ -1,12 +1,16 @@
 /** Messages between the page and the audio thread, and the layout of the shared meter block. */
 
-/** Slots 0-3 are the stems in STEMS order; slot 4 is the unsplit song. */
-export const SLOTS = 5;
+/** Slots 0-3 are the stems in STEMS order; slot 4 is the unsplit song; 5-8 are the stems of a second song laid on top. */
+export const SLOTS = 9;
 export const MIX = 4;
+export const GUEST = 5;
 
 export type ToDeck =
   | { type: "load"; frames: number }
-  | { type: "audio"; slot: number; at: number; left: Int16Array; right: Int16Array }
+  /** a second song may ring on after the first one ends */
+  | { type: "extend"; frames: number }
+  | { type: "clear"; slots: number[] }
+  | { type: "audio"; slot: number; at: number; left: Int16Array; right: Int16Array; /** first frame and length of a slot that does not span the song */ room?: [number, number] }
   | { type: "play"; on: boolean }
   | { type: "seek"; frame: number }
   | { type: "loop"; range: [number, number] | null }

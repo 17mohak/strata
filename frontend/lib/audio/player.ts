@@ -1,4 +1,4 @@
-import { fromPcm, METER, MIX, SLOTS, toPcm, type FromDeck, type ToDeck } from "./protocol.ts";
+import { fromPcm, GUEST, METER, MIX, SLOTS, toPcm, type FromDeck, type ToDeck } from "./protocol.ts";
 import { SAMPLE_RATE, STEMS, type Stem, type Stereo } from "../engine/types.ts";
 
 /** Page-side handle on the audio thread. Reads are cheap enough to call every frame. */
@@ -54,6 +54,16 @@ export class Player {
   }
   audio(slot: number, at: number, pcm: [Int16Array, Int16Array]) {
     this.send({ type: "audio", slot, at, left: pcm[0], right: pcm[1] }, [pcm[0].buffer, pcm[1].buffer]);
+  }
+  /** A stretch of a second song's layer. `room` says where that song sits on the clock. */
+  guest(k: number, at: number, pcm: [Int16Array, Int16Array], room: [number, number]) {
+    this.send({ type: "audio", slot: GUEST + k, at, left: pcm[0], right: pcm[1], room }, [pcm[0].buffer, pcm[1].buffer]);
+  }
+  clearGuest() {
+    this.send({ type: "clear", slots: STEMS.map((_, k) => GUEST + k) });
+  }
+  extend(frames: number) {
+    this.send({ type: "extend", frames });
   }
   mix(at: number, x: Stereo) {
     this.audio(MIX, at, [toPcm(x[0]), toPcm(x[1])]);
@@ -117,4 +127,4 @@ export class Player {
     return this.level(STEMS.indexOf(s));
   }
 }
-export { MIX, SLOTS };
+export { GUEST, MIX, SLOTS };

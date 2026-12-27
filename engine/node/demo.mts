@@ -21,7 +21,8 @@ const { analysis: a, levels: l } = await analyse(stems, { structure: await loadM
 const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
 const each = <T,>(o: Record<string, T>, f: (v: T) => string) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
 const unit = (x: Float32Array) => b64(Uint8Array.from(x, (v) => Math.round(Math.min(1, v) * 255)));
-const db = (x: Float32Array) => b64(Uint8Array.from(x, (v) => Math.max(0, Math.min(255, Math.round((v + 90) * 2)))));
+// spectral units, not full scale: a loud bar is about +50
+const db = (x: Float32Array) => b64(Uint8Array.from(x, (v) => Math.max(0, Math.min(255, Math.round((v + 60) * 2)))));
 const ms = (v: number) => Math.round(v * 1e4) / 1e4;
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, "analysis.json"), JSON.stringify({

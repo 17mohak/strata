@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { barTime } from "../engine/metre.ts";
 import type { Analysis, Relief } from "../engine/types.ts";
+import type { Clash } from "../mix/clash.ts";
 import { LAYERS } from "./palette.ts";
 
 const POOL = 8;
@@ -12,6 +13,16 @@ function texture(data: Uint8Array, w: number, h: number) {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.needsUpdate = true;
   return t;
+}
+
+/** Where two songs get in each other's way, over time. Same channel order; a key clash sits on "other". */
+export function clashTexture(clashes: Clash[], total: number) {
+  const W = Math.max(1, Math.min(4096, Math.ceil(total * 8))), d = new Uint8Array(W * 4);
+  for (const c of clashes) {
+    const ch = { vocals: 0, key: 1, bass: 2 }[c.kind], v = Math.round(255 * Math.min(1, c.kind === "key" ? c.severity * 1.3 : 0.25 + c.severity * 1.2));
+    for (let x = Math.round((c.start / total) * W); x < Math.min(W, (c.end / total) * W); x++) d[x * 4 + ch] = Math.max(d[x * 4 + ch], v);
+  }
+  return texture(d, W, 1);
 }
 
 export class SongTextures {

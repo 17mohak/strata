@@ -29,13 +29,16 @@ export async function analyse(stems: Record<Stem, Float32Array>, models: Models,
   const out = (await models.structure.run({ spec: { data: spec, dims: [1, 4, frames, BANDS] } })) as unknown as StructureOutput;
   const grid = alignToAttacks(findGrid(out.beat, out.downbeat, duration), stems.drums);
   onStep("Reading chords and key");
+  // chords are clearer without the drums; the key model learned from whole songs, so it gets the whole song
   const cqt = chordInput(mixDown(stems, ["bass", "other", "vocals"]));
   const { logits } = await models.chords.run({ cqt: { data: cqt.data, dims: [cqt.windows, 108, 144] } });
-  return assemble(spec, out, grid, cqt, logits, duration);
+  const full = chordInput(mixDown(stems, ["drums", "bass", "other", "vocals"]));
+  const heard = await models.chords.run({ cqt: { data: full.data, dims: [full.windows, 108, 144] } });
+  return assemble(spec, out, grid, cqt, logits, keyFeatures(full.data, chordProbabilities(heard.logits)), duration);
 }
 
 export function assemble(
-  spec: Float32Array, out: StructureOutput, grid: Grid, cqt: { data: Float32Array; times: Float32Array }, logits: Float32Array, duration: number,
+  spec: Float32Array, out: StructureOutput, grid: Grid, cqt: { data: Float32Array; times: Float32Array }, logits: Float32Array, keyOf: Float32Array, duration: number,
 ): FullAnalysis {
   const { sections, edm } = findSections(out, grid, duration);
   const levels = barLevels(frameEnergy(spec), grid, duration);
@@ -47,7 +50,7 @@ export function assemble(
     grid,
     sections,
     style: { edm, pop: 1 - edm },
-    key: findKey(keyFeatures(cqt.data, p), KEY_MODEL),
+    key: findKey(keyOf, KEY_MODEL),
     chords: findChords(p, cqt.times, grid, duration),
     events: findEvents(levels, sections, grid),
     relief,

@@ -18,7 +18,7 @@ export function Screen() {
   const [event, setEvent] = useState<SongEvent | null>(null);
   const [fps, setFps] = useState<string | null>(null);
   const view = useStore(deck, (s) => s.view), phase = useStore(deck, (s) => s.phase), song = useStore(deck, (s) => s.song);
-  const why = useStore(deck, (s) => s.why), work = useStore(deck, (s) => s.work), notice = useStore(deck, (s) => s.notice);
+  const why = useStore(deck, (s) => s.why), work = useStore(deck, (s) => s.work), notice = useStore(deck, (s) => s.notice), ask = useStore(deck, (s) => s.ask);
   const demo = song?.demo;
 
   useEffect(() => {
@@ -65,7 +65,7 @@ export function Screen() {
   useEffect(() => {
     const el = host.current!;
     const wheel = (e: WheelEvent) => {
-      const st = stage.current, dur = deck.get().song?.duration;
+      const st = stage.current, dur = deck.get().total;
       if (!st || !dur) return;
       e.preventDefault();
       if (deck.get().view === "deck") return st.dolly(e.deltaY);
@@ -166,6 +166,15 @@ export function Screen() {
         <p className="readout credit">
           <a href={demo.sourceUrl} target="_blank" rel="noreferrer">{demo.title}, {demo.artist}</a> <a href={demo.licenceUrl} target="_blank" rel="noreferrer">{demo.licence}</a>
         </p>
+      )}
+      {ask && (
+        <div className="readout ask-box" role="alertdialog" aria-label="A question">
+          <p>{ask.text}</p>
+          <div>{ask.keys.map((k) => <button key={k.name} type="button" className="flatkey" onClick={() => {
+            controls.sound("press");
+            k.go();
+          }}>{k.name}</button>)}</div>
+        </div>
       )}
       {notice && <p className="readout notice" role="alert">{notice}</p>}
       {fps && <p className="readout fps">{fps}</p>}

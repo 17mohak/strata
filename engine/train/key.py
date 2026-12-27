@@ -109,6 +109,13 @@ def report(name, y, s):
     return right.mean()
 
 
+def KEYMODEL():
+    """The weights in keymodel.ts as (192, 2) and (2,), for scoring offline."""
+    s = OUT.read_text(encoding="utf8")
+    get = lambda k: np.array(json.loads(re.search(rf"{k}: (\[[^\]]*\])", s)[1]), np.float32)
+    return np.stack([get("major"), get("minor")], 1), get("bias")
+
+
 def folds(ids, k=10):
     return np.random.default_rng(7).permutation(len(ids)) % k
 

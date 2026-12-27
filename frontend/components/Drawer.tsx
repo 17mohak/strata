@@ -4,6 +4,8 @@ import { useStore } from "@/lib/state/store";
 import { AccountTray } from "./AccountTray";
 import { CrateTray } from "./CrateTray";
 import { ExportTray } from "./ExportTray";
+import { MatchTray } from "./MatchTray";
+import { StackTray } from "./StackTray";
 import { TuneTray } from "./TuneTray";
 import { KEYS } from "./useKeys";
 
@@ -22,7 +24,9 @@ export function Drawer({ onLoad }: { onLoad: () => void }) {
             deck.set({ tab: t });
           }}>{t.toUpperCase()}</button>)}
         </nav>
+        {tab === "match" && <MatchTray open={open} />}
         {tab === "crate" && <CrateTray onLoad={onLoad} open={open} />}
+        {tab === "stack" && <StackTray open={open} />}
         {tab === "tune" && <TuneTray />}
         {tab === "export" && <ExportTray />}
         {tab === "account" && <AccountTray />}

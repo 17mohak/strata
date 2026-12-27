@@ -11,7 +11,8 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Relief } from "../engine/types.ts";
 import { audible, controls, deck, taper } from "../state/deck.ts";
-import { SongTextures } from "./data.ts";
+import { stack } from "../state/stack.ts";
+import { clashTexture, SongTextures } from "./data.ts";
 import { COLOUR, LAYERS } from "./palette.ts";
 import * as S from "./shaders.ts";
 
@@ -36,12 +37,14 @@ export interface View {
   t0: number;
   t1: number;
   play: number;
+  /** 0 = one song, 1 = a second one laid over it */
+  stack: number;
   /** 0 = 3D deck, 1 = cross-section */
   section: number;
   open: number;
   fly: number;
   /** screen position of a layer's front edge at a time, in CSS pixels, or null when out of sight */
-  project(t: number, layer: number, lift?: number, back?: boolean): { x: number; y: number; near: number } | null;
+  project(t: number, layer: number, lift?: number, back?: boolean, guest?: boolean): { x: number; y: number; near: number } | null;
 }
 
 export class Stage {
@@ -55,6 +58,16 @@ export class Stage {
   private tex = new SongTextures();
   private shared: Record<string, THREE.IUniform>;
   private slabs: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  /** the second song: its own ground, gains and levels, on the first one's clock */
+  private tex2 = new SongTextures();
+  private shared2: Record<string, THREE.IUniform>;
+  private slabs2: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  private relief2: Relief | null = null;
+  private slid = 0;
+  private stacked = new Spring(0);
+  private slide = new Spring(0);
+  private gain2 = LAYERS.map(() => new Spring(1));
+  private live2 = new Float32Array(4);
   private quad: THREE.ShaderMaterial;
   private gates: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private shards: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -109,21 +122,29 @@ export class Stage {
       uBands: { value: this.tex.bands }, uBandsLow: { value: this.tex.bandsLow }, uLevel: { value: this.tex.level }, uMarks: { value: this.tex.marks },
       uDur: { value: 1 }, uT0: { value: 0 }, uT1: { value: 1 }, uPlay: { value: 0 }, uFine: { value: 0 }, uSolid: { value: 1 }, uTime: { value: 0 }, uSplit: { value: 0 },
       uGain: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() },
+      uFrom: { value: 0 }, uTo: { value: 1 }, uSlide: { value: 0 }, uGuest: { value: 0 }, uTotal: { value: 1 }, uClash: { value: clashTexture([], 1) }, uBoth: { value: new THREE.Vector4(0, 0, 0, 0) },
       uRock: { value: rock }, uLen: { value: LEN }, uDepth: { value: DEPTH }, uThick: { value: THICK }, uCrack: { value: 0 }, uShake: { value: 0 },
     };
+    this.shared2 = {
+      ...this.shared,
+      uBands: { value: this.tex2.bands }, uBandsLow: { value: this.tex2.bandsLow }, uLevel: { value: this.tex2.level }, uMarks: { value: this.tex2.marks },
+      uDur: { value: 1 }, uFrom: { value: 0 }, uTo: { value: 1 }, uSlide: { value: 0 }, uGuest: { value: 1 }, uSolid: { value: 0 }, uCrack: { value: 0 },
+      uGain: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() },
+    };
     const geometry = slabGeometry();
-    LAYERS.forEach((s, i) => {
+    for (const [shared, slabs] of [[this.shared, this.slabs], [this.shared2, this.slabs2]] as const) LAYERS.forEach((s, i) => {
       const material = new THREE.ShaderMaterial({
         vertexShader: S.slabVertex, fragmentShader: S.slabFragment, side: THREE.DoubleSide,
         uniforms: {
-          ...this.shared,
+          ...shared,
           uMask: { value: new THREE.Vector4(+(i === 0), +(i === 1), +(i === 2), +(i === 3)) },
           uColour: { value: new THREE.Color(COLOUR[s]) }, uIndex: { value: i }, uBase: { value: 0 }, uRelief: { value: 1.5 },
         },
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
-      this.slabs.push(mesh);
+      mesh.visible = false;
+      slabs.push(mesh);
       this.scene.add(mesh);
     });
     this.shards = shards();
@@ -132,7 +153,9 @@ export class Stage {
     this.scene.add(this.motes);
     this.quad = new THREE.ShaderMaterial({
       vertexShader: S.quadVertex, fragmentShader: S.sectionFragment, transparent: true, depthTest: false, depthWrite: false,
-      uniforms: { ...this.shared, uCol: { value: LAYERS.map((s) => new THREE.Color(COLOUR[s])) }, uSize: { value: new THREE.Vector2(1, 1) }, uOpacity: { value: 0 }, uScroll: { value: 0 } },
+      uniforms: { ...this.shared, uCol: { value: LAYERS.map((s) => new THREE.Color(COLOUR[s])) }, uSize: { value: new THREE.Vector2(1, 1) }, uOpacity: { value: 0 }, uScroll: { value: 0 },
+        uBands2: this.shared2.uBands, uBandsLow2: this.shared2.uBandsLow, uLevel2: this.shared2.uLevel, uDur2: this.shared2.uDur, uGain2: this.shared2.uGain, uLive2: this.shared2.uLive,
+        uFrom2: this.shared2.uFrom, uTo2: this.shared2.uTo, uStack: { value: 0 }, uSlide2: { value: 0 } },
     });
     this.quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.quad));
 
@@ -146,7 +169,7 @@ export class Stage {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
-    this.view = { t0: 0, t1: 1, play: 0, section: 0, open: 0, fly: 0, project: (t, l, lift, back) => this.project(t, l, lift, back) };
+    this.view = { t0: 0, t1: 1, play: 0, stack: 0, section: 0, open: 0, fly: 0, project: (t, l, lift, back, guest) => this.project(t, l, lift, back, guest) };
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
     this.resize();
@@ -232,6 +255,31 @@ export class Stage {
     });
   }
 
+  /** Pick up a second song, or its new place. */
+  private syncGuest() {
+    const g = stack.get();
+    if (g.relief === this.relief2) return;
+    const had = this.relief2, start = g.span[0];
+    this.relief2 = g.relief;
+    if (!g.relief) return; // it fades out with the last picture it had
+    const total = deck.get().total;
+    this.tex2.update(g.relief, g.marks, total);
+    const u = this.shared2;
+    u.uBands.value = this.tex2.bands;
+    u.uBandsLow.value = this.tex2.bandsLow;
+    u.uLevel.value = this.tex2.level;
+    u.uMarks.value = this.tex2.marks;
+    u.uDur.value = total;
+    [u.uFrom.value, u.uTo.value] = g.span;
+    this.shared.uTotal.value = total;
+    (this.shared.uClash.value as THREE.Texture).dispose();
+    this.shared.uClash.value = clashTexture(g.clashes, total);
+    // it comes in from the right; moved to another place, it slides there from where it was
+    this.slide.x = had ? this.slid - start : total * 1.05 - start;
+    this.slide.v = 0;
+    this.slid = start;
+  }
+
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
     const begun = performance.now();
@@ -240,8 +288,9 @@ export class Stage {
     this.last = now;
     this.time += dt;
     this.sync();
+    this.syncGuest();
     const s = deck.get(), calm = this.reduced.matches;
-    const dur = s.song?.duration || 1, play = controls.position;
+    const dur = s.total || 1, play = controls.position;
 
     if (s.cracks !== this.crackCount) {
       this.crackCount = s.cracks;
@@ -265,6 +314,18 @@ export class Stage {
       const on = s.phase === "solid" ? 1 : audible(s.strips, name) ? 0.25 + 0.75 * taper(s.strips[name].level) : 0;
       this.gain[i].to(on, dt, 11);
     });
+    const g = stack.get(), stacked = this.stacked.to(g.guest && s.phase === "open" ? 1 : 0, dt, calm ? 12 : 3.4), slide = this.slide.to(0, dt, calm ? 60 : 2.8);
+    LAYERS.forEach((name, i) => {
+      const m = controls.guestLevel(name), v = Math.min(1.4, Math.max(m.l, m.r) * 3.4);
+      this.live2[i] += (v - this.live2[i]) * (v > this.live2[i] ? 0.55 : 0.14);
+      if (name === "drums") hit = Math.max(hit, Math.min(1, m.peak * 1.1));
+      this.gain2[i].to(g.guest && audible(g.strips, name) ? 0.25 + 0.75 * taper(g.strips[name].level) : 0, dt, 11);
+    });
+    (this.shared2.uLive.value as THREE.Vector4).fromArray(this.live2);
+    (this.shared2.uGain.value as THREE.Vector4).fromArray(this.gain2.map((x) => x.x));
+    // a clash needs both sides: fade either one out and the red goes with it
+    const landed = stacked * Math.max(0, 1 - Math.abs(slide) / 4);
+    (this.shared.uBoth.value as THREE.Vector4).fromArray(this.gain.map((x, i) => Math.min(x.x, this.gain2[i].x) * landed));
     this.kick += (hit - this.kick) * (hit > this.kick ? 0.6 : 0.1);
     (this.shared.uLive.value as THREE.Vector4).fromArray(this.live);
     (this.shared.uGain.value as THREE.Vector4).set(this.gain[0].x, this.gain[1].x, this.gain[2].x, this.gain[3].x);
@@ -287,7 +348,7 @@ export class Stage {
 
     // --- layers
     const depthPulse = calm ? 0 : this.kick * 0.05;
-    const gap = THICK + open * (1 - section) * (1.95 + depthPulse);
+    const gap = THICK + open * (1 - section) * (1.95 + depthPulse + stacked * 1.15);
     const bases = LAYERS.map((_, i) => (1.5 - i) * gap);
     this.slabs.forEach((m, i) => {
       m.material.uniforms.uBase.value = bases[i];
@@ -297,6 +358,16 @@ export class Stage {
       m.rotation.x = kickOut * 0.6;
       m.visible = section < 0.995;
     });
+    const span2 = (slide / Math.max(1, span)) * LEN;
+    this.slabs2.forEach((m, i) => {
+      m.material.uniforms.uBase.value = bases[i] - (gap - THICK) * 0.6 - THICK * 0.42;
+      m.material.uniforms.uRelief.value = 0.95 * stacked;
+      m.visible = stacked > 0.01 && section < 0.995;
+    });
+    this.shared.uTo.value = s.song?.duration || 1;
+    this.shared2.uSlide.value = span2 + (1 - stacked) * (g.guest ? 0 : LEN * 1.4);
+    this.quad.uniforms.uStack.value = stacked;
+    this.quad.uniforms.uSlide2.value = slide;
     for (const g of this.gates) {
       g.material.uniforms.uLow.value = bases[3] - THICK * 0.5;
       g.material.uniforms.uHigh.value = bases[0] + THICK * 0.5 + 1.5;
@@ -311,13 +382,13 @@ export class Stage {
     mote.uBurst.value = calm ? 0 : age > tension && age < 6 ? (1 - Math.exp(-(age - tension) * 2.2)) * Math.exp(-(age - tension) * 0.7) : 0;
     this.motes.visible = section < 0.9;
 
-    this.aim(dt, { open, fly, section, play, t0, t1, bases, calm, age: age - tension, drop: this.inDrop(play) });
+    this.aim(dt, { stacked, open, fly, section, play, t0, t1, bases, calm, age: age - tension, drop: this.inDrop(play) });
     this.quad.uniforms.uOpacity.value = THREE.MathUtils.smoothstep(section, 0.55, 0.98);
     this.quad.uniforms.uScroll.value = (t0 / Math.max(1, span)) * (this.host.clientWidth / 420);
     this.bloom.strength = 0.5 + this.kick * 0.18 + (age > tension && age < tension + 0.5 && !calm ? 1.6 * Math.exp(-(age - tension) * 7) : 0);
     this.composer.render(dt);
 
-    Object.assign(this.view, { t0, t1, play, section, open, fly });
+    Object.assign(this.view, { t0, t1, play, section, open, fly, stack: landed });
     this.onFrame(this.view, dt);
     for (const f of this.taps) f();
     this.cost += (performance.now() - begun - this.cost) * 0.05;
@@ -328,7 +399,7 @@ export class Stage {
     return !!a?.sections.some((x) => (x.label === "drop" || x.label === "chorus") && t >= x.start && t < x.end);
   }
 
-  private aim(dt: number, k: { open: number; fly: number; section: number; play: number; t0: number; t1: number; bases: number[]; calm: boolean; age: number; drop: boolean }) {
+  private aim(dt: number, k: { stacked: number; open: number; fly: number; section: number; play: number; t0: number; t1: number; bases: number[]; calm: boolean; age: number; drop: boolean }) {
     const o = this.orbit;
     if (!o.held) {
       o.yaw += o.vy;
@@ -343,7 +414,7 @@ export class Stage {
     const fit = Math.max(1, 3.7 / this.camera.aspect);
     // overview: three-quarter, further round and higher once the layers are apart
     const yaw = -0.13 - 0.25 * k.open + drift + o.yaw, pitch = 0.17 + 0.25 * k.open + drift * 0.3 + o.pitch;
-    const dist = (27.5 + 5.5 * k.open) * o.dist * fit;
+    const dist = (27.5 + 5.5 * k.open + 6.5 * k.stacked) * o.dist * fit;
     const over = [Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist];
     // flight: low beside the top layer, looking along it. The road vanishes right of centre, so the
     // near rock fills the left and the layers fan out below.
@@ -370,10 +441,10 @@ export class Stage {
   }
 
   private point = new THREE.Vector3();
-  private project(t: number, layer: number, lift = 0, back = false) {
+  private project(t: number, layer: number, lift = 0, back = false, guest = false) {
     const { t0, t1 } = this.view;
     if (t < t0 - 0.01 || t > t1 + 0.01) return null;
-    const base = this.slabs[layer].material.uniforms.uBase.value as number;
+    const base = (guest ? this.slabs2 : this.slabs)[layer].material.uniforms.uBase.value as number;
     this.point.set(((t - (t0 + t1) / 2) / (t1 - t0)) * LEN, base + THICK * 0.5 + lift, back ? -DEPTH / 2 : DEPTH / 2);
     const near = this.point.distanceTo(this.camera.position);
     this.point.project(this.camera);

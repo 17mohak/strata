@@ -2,8 +2,9 @@
 import { barTime, nearestBar } from "../engine/metre.ts";
 import type { SongEvent } from "../engine/types.ts";
 import { controls, deck, type DeckState } from "../state/deck.ts";
+import { stack } from "../state/stack.ts";
 import { clock } from "../text.ts";
-import { AMBER, COLOUR, LAYERS } from "./palette.ts";
+import { AMBER, COLOUR, LAYERS, RED } from "./palette.ts";
 import type { View } from "./stage.ts";
 
 const DIM = "#9a958b";
@@ -111,6 +112,26 @@ export class Overlay {
         }
       }
     }
+    const { guest, marks, clashes, span } = stack.get();
+    if (guest && marks && v.stack > 0.5) {
+      // the second song's sections hang from its own edge, just under the ruler
+      for (const sec of marks.sections) {
+        const x0 = x(sec.start), x1 = x(sec.end);
+        if (x1 < 0 || x0 > w || sec.end < span[0]) continue;
+        g.fillStyle = "rgba(255,255,255,.28)";
+        g.fillRect(Math.round(x0), top, 1, 32);
+        if (x1 - x0 > 46) this.text(sec.label.toUpperCase(), Math.max(4, x0 + 5), top + 30, "#d8d3c8", 9.5);
+      }
+      const start = x(span[0]);
+      this.text(guest.title.toUpperCase(), Math.max(6, start + 6), top + 45, "#fff", 10.5);
+      let free = -99;
+      for (const c of clashes) {
+        const x0 = Math.max(4, x(c.start) + 4);
+        if (x(c.end) - x(c.start) < 60 || x0 < free || x0 > w) continue;
+        this.text({ vocals: "TWO VOICES", bass: "TWO BASS LINES", key: "KEYS CLASH" }[c.kind], x0, top + (h - top) * 0.46 + { vocals: -14, bass: 0, key: 14 }[c.kind], RED, 10);
+        free = x0;
+      }
+    }
     const range = this.drag ? ([Math.min(this.drag.a, this.drag.b), Math.max(this.drag.a, this.drag.b)] as const) : s.loop && a ? controls.loopRange(s.loop) : null;
     if (range) this.bracket(x(range[0]), x(range[1]), top, h, a && s.loop && !this.drag ? `${s.loop.bars} BAR${s.loop.bars === 1 ? "" : "S"}` : "");
     if (s.cue > 0) {
@@ -187,6 +208,11 @@ export class Overlay {
       if (!p) return;
       this.text(LABEL[name], Math.max(8, p.x + (v.fly > 0.5 ? 0 : 6)), p.y + 4, COLOUR[name], 10.5);
     });
+    const guest = stack.get().guest;
+    if (guest && v.stack > 0.5) {
+      const p = v.project(Math.max(v.t0, stack.get().span[0]) + 0.004 * (v.t1 - v.t0), 0, -0.43, false, true);
+      if (p) this.text(guest.title.toUpperCase(), Math.max(8, p.x + 6), p.y + 4, "#fff", 10.5);
+    }
     const a = s.analysis;
     if (!a) return;
     const alpha = g.globalAlpha;
