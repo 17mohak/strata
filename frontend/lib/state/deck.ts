@@ -13,8 +13,9 @@ import type { Device, FromWorker, ToWorker } from "../work/protocol.ts";
 import { correct, type Corrections } from "../engine/corrections.ts";
 import { decodeShare } from "../export/shareLink.ts";
 import { DEMOS, loadDemo, type Demo } from "./demos.ts";
-import { getSong, hashFile, loadAudio, makeRoom, putSong, saveAudio, updateSong } from "./library.ts";
+import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
+import { readTags } from "./tags.ts";
 
 export type Phase =
   | "empty"
@@ -82,6 +83,8 @@ export interface DeckState {
   notice: string | null;
   /** counts cracks, so the stage can run the animation once per crack */
   cracks: number;
+  /** counts changes to the crate, so lists know to read it again */
+  crate: number;
 }
 
 const strip = (): Strip => ({ level: 1, mute: false, solo: false });
@@ -90,7 +93,7 @@ const freshStrips = () => Object.fromEntries(STEMS.map((s) => [s, strip()])) as 
 export const deck = new Store<DeckState>({
   song: null, phase: "empty", base: null, corrections: {}, analysis: null, levels: null, relief: null, work: null, splitUpTo: 0,
   playing: false, view: "deck", fly: false, why: false, pads: "moments", loop: null, cue: 0,
-  strips: freshStrips(), master: 0.85, clicks: true, drawer: false, notice: null, cracks: 0,
+  strips: freshStrips(), master: 0.85, clicks: true, drawer: false, notice: null, cracks: 0, crate: 0,
 });
 
 /** Fader travel to gain: unity at the top, a console-like taper, silence at the bottom. */
@@ -188,8 +191,9 @@ class Controls {
     const [artist, title] = name.includes(" - ") ? [name.split(" - ")[0], name.split(" - ").slice(1).join(" - ")] : ["", name];
     deck.set({ song: { id: `file-${job}`, title, artist, source: "file", fileName: file.name, duration: 0 }, work: { text: "Reading the file", progress: null, eta: null, device: null } });
     const data = await file.arrayBuffer();
-    const id = await hashFile(data);
+    const id = await hashFile(data), tags = readTags(data);
     if (signal.aborted) return;
+    if (tags.title) deck.set((s) => ({ song: s.song && { ...s.song, title: tags.title!, artist: tags.artist ?? s.song.artist } }));
     const known = await getSong(id).catch(() => undefined);
     if (known && (await this.openStored(known, signal))) return;
     let buffer: AudioBuffer;
@@ -245,7 +249,7 @@ class Controls {
         break;
       case "block":
         STEMS.forEach((s, k) => this.player.audio(k, Math.round(m.at), m.pcm[s]));
-        work({ text: "Splitting", progress: m.done / m.total, eta: ((m.total - m.done) * m.perWindow) / 1000 });
+        work({ text: "Splitting", progress: m.done / m.total, eta: m.perWindow ? ((m.total - m.done) * m.perWindow) / 1000 : null });
         break;
       case "relief":
         deck.set((s) => ({ relief: mergeRelief(s.relief, m.relief, m.upTo, s.song?.duration ?? 0), splitUpTo: m.upTo + m.relief.columns / m.relief.rate }));
@@ -287,6 +291,7 @@ class Controls {
     const entry = { id: song.id, title: song.title, artist: song.artist, fileName: song.fileName ?? "", added: Date.now(), ...base, corrections: old?.corrections ?? {}, cue: 0, audio: false };
     try {
       await putSong(entry);
+      deck.set((s) => ({ crate: s.crate + 1 }));
       const frames = Math.round(base.analysis.duration * SAMPLE_RATE);
       await makeRoom(frames * 16, song.id);
       const audio = await saveAudio(song.id, (k) => this.player.readPcm(k, 0, frames));
@@ -312,6 +317,12 @@ class Controls {
     deck.set((d) => ({ song: { ...d.song!, duration: s.analysis.duration }, splitUpTo: s.analysis.duration, phase: "solid", work: null, cue: s.cue }));
     this.settle({ analysis: s.analysis, levels: s.levels }, s.corrections);
     return true;
+  }
+
+  /** Take a song out of the crate, sound and all. */
+  async forget(id: string) {
+    await removeSong(id);
+    deck.set((s) => ({ crate: s.crate + 1 }));
   }
 
   async openCrate(id: string) {

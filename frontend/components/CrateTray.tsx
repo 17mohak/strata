@@ -1,0 +1,46 @@
+"use client";
+import { useEffect, useState } from "react";
+import { controls, deck } from "@/lib/state/deck";
+import { DEMOS } from "@/lib/state/demos";
+import { listCrate, type CrateEntry } from "@/lib/state/library";
+import { useStore } from "@/lib/state/store";
+import { clock } from "@/lib/text";
+
+/** Songs split on this device, newest first, then the demos. */
+export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean }) {
+  const song = useStore(deck, (s) => s.song), saved = useStore(deck, (s) => s.crate);
+  const [mine, setMine] = useState<CrateEntry[]>([]);
+  const [asking, setAsking] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) void listCrate().then(setMine, () => setMine([]));
+  }, [open, saved]);
+  const load = (f: () => Promise<void>) => () => {
+    controls.sound("press");
+    deck.set({ drawer: false });
+    void f();
+  };
+  return (
+    <ul className="crate">
+      <li><button type="button" className="add" onClick={onLoad}><b>Add a song</b><span>Split on this device. Nothing is uploaded.</span></button></li>
+      {mine.map((c) => (
+        <li key={c.id}>
+          <button type="button" aria-current={song?.id === c.id} onClick={load(() => controls.openCrate(c.id))}>
+            <b>{c.title}</b><span>{c.artist || "Unknown artist"}</span>
+            <small>{Math.round(c.bpm * 10) / 10} BPM, {c.camelot}, {clock(c.duration)}{c.audio ? "" : ". Drop the file again to hear it"}</small>
+          </button>
+          <button type="button" className="remove" aria-label={asking === c.id ? `Yes, remove ${c.title}` : `Remove ${c.title}`} onBlur={() => setAsking(null)} onClick={() => {
+            controls.sound("detent");
+            if (asking !== c.id) return setAsking(c.id);
+            setAsking(null);
+            void controls.forget(c.id).then(listCrate).then(setMine);
+          }}>{asking === c.id ? "REMOVE?" : "\u00d7"}</button>
+        </li>
+      ))}
+      {DEMOS.map((d) => (
+        <li key={d.id}>
+          <button type="button" aria-current={song?.id === d.id} onClick={load(() => controls.openDemo(d.id))}><b>{d.title}</b><span>{d.artist}</span><small>Demo, {d.licence}</small></button>
+        </li>
+      ))}
+    </ul>
+  );
+}

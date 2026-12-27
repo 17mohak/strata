@@ -69,7 +69,7 @@ export class Overlay {
     g.fillRect(0, top, w, 1);
     if (a) {
       const grid = a.grid, barPx = x(barTime(grid, 1)) - x(barTime(grid, 0));
-      const every = [1, 2, 4, 8, 16, 32].find((n) => n * barPx > 26) ?? 64;
+      const every = [1, 2, 4, 8, 16, 32].find((n) => n * barPx >= 40) ?? 64;
       const first = Math.max(0, nearestBar(grid, v.t0) - 1), last = Math.min(grid.downbeats.length - 1, nearestBar(grid, v.t1) + 1);
       for (let b = first; b <= last; b++) {
         const px = x(barTime(grid, b)), main = b % every === 0;
@@ -80,7 +80,7 @@ export class Overlay {
           g.fillStyle = `rgba(255,255,255,${main ? 0.1 : 0.045})`;
           g.fillRect(Math.round(px), top, 1, h - top);
         }
-        if (main && barPx * every > 40) this.text(String(b + 1), px + 3, top - 3, DIM, 9, 500);
+        if (main) this.text(String(b + 1), px + 3, top - 3, DIM, 9, 500);
       }
       // section names sit on the ruler; a boundary is a fault line through the ground
       a.sections.forEach((sec) => {

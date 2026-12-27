@@ -61,12 +61,18 @@ async function pickDevice(): Promise<Device> {
 let current = 0;
 let stop: AbortController | null = null;
 const sessions = new Map<string, Promise<Model>>();
+/** bytes on their way, all models together, so one honest total is shown */
+const incoming = new Map<string, [number, number]>();
 let device: Promise<Device> | null = null;
 
 function load(base: string, name: string, ep: "webgpu" | "wasm", job: number): Promise<Model> {
   const key = `${name}:${ep}`;
   if (!sessions.has(key)) {
-    const p = fetchModel(`${base}/${name}.onnx`, (loaded, total) => say({ type: "download", job, loaded, total }))
+    const p = fetchModel(`${base}/${name}.onnx`, (loaded, total) => {
+      incoming.set(name, [loaded, total]);
+      const all = [...incoming.values()], sum = (i: 0 | 1) => all.reduce((n, x) => n + x[i], 0);
+      say({ type: "download", job, loaded: sum(0), total: all.every((x) => x[1]) ? sum(1) : 0 });
+    })
       .then((bytes) => ort.InferenceSession.create(bytes, { executionProviders: [ep], graphOptimizationLevel: "all" }))
       .then(wrap);
     p.catch(() => sessions.delete(key));
@@ -87,6 +93,8 @@ async function split(m: Extract<ToWorker, { type: "split" }>) {
     let dev = await device;
     say({ type: "device", job, device: dev });
     say({ type: "stage", job, text: "Loading the splitter" });
+    const structure = load(modelBase, "structure1", "wasm", job), chords = load(modelBase, "chords", "wasm", job);
+    for (const p of [structure, chords]) p.catch(() => {}); // awaited below; a failure is reported there
     let demucs: Model;
     try {
       demucs = await load(modelBase, "htdemucs_fp16", dev.kind === "gpu" ? "webgpu" : "wasm", job);
@@ -97,7 +105,8 @@ async function split(m: Extract<ToWorker, { type: "split" }>) {
       say({ type: "device", job, device: dev });
       demucs = await load(modelBase, "htdemucs_fp16", "wasm", job);
     }
-    const structure = load(modelBase, "structure1", "wasm", job), chords = load(modelBase, "chords", "wasm", job);
+    await Promise.all([structure, chords]);
+    incoming.clear();
     const n = m.left.length;
     const mono = Object.fromEntries(STEMS.map((s) => [s, new Float32Array(n)])) as Record<Stem, Float32Array>;
     say({ type: "stage", job, text: "Splitting" });
@@ -105,7 +114,8 @@ async function split(m: Extract<ToWorker, { type: "split" }>) {
     for await (const b of separate([m.left, m.right], demucs, { signal })) {
       if (job !== current) return;
       const now = performance.now();
-      avg = avg ? avg * 0.7 + (now - last) * 0.3 : now - last;
+      // the first window includes compiling the model for this chip, which says nothing about the rest
+      if (b.done > 1) avg = avg ? avg * 0.7 + (now - last) * 0.3 : now - last;
       last = now;
       const pcm = {} as Record<Stem, [Int16Array, Int16Array]>;
       const part = {} as Record<Stem, Float32Array>;
