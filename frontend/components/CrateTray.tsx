@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { account } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
 import { DEMOS } from "@/lib/state/demos";
 import { listCrate, type CrateEntry } from "@/lib/state/library";
@@ -8,12 +9,12 @@ import { clock } from "@/lib/text";
 
 /** Songs split on this device, newest first, then the demos. */
 export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean }) {
-  const song = useStore(deck, (s) => s.song), saved = useStore(deck, (s) => s.crate);
+  const song = useStore(deck, (s) => s.song), saved = useStore(deck, (s) => s.crate), arrived = useStore(account, (s) => s.arrived);
   const [mine, setMine] = useState<CrateEntry[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   useEffect(() => {
     if (open) void listCrate().then(setMine, () => setMine([]));
-  }, [open, saved]);
+  }, [open, saved, arrived]);
   const load = (f: () => Promise<void>) => () => {
     controls.sound("press");
     deck.set({ drawer: false });

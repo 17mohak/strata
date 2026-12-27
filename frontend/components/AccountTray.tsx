@@ -1,0 +1,74 @@
+"use client";
+import { useState } from "react";
+import { account, deleteAccount, sendLink, signOut, syncNow } from "@/lib/state/account";
+import { controls } from "@/lib/state/deck";
+import { useStore } from "@/lib/state/store";
+
+export function AccountTray() {
+  const { user, status, standIn, link } = useStore(account, (s) => s);
+  const [email, setEmail] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [asking, setAsking] = useState(false);
+  const run = (f: () => Promise<unknown>) => async () => {
+    controls.sound("press");
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      controls.notice((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="exports account">
+      <fieldset>
+        <legend>{user ? "SIGNED IN" : "SIGN IN"}</legend>
+        {user ? (
+          <>
+            <p className="big">{user.email}</p>
+            <p role="status">{status?.text}</p>
+            <div className="two">
+              <button type="button" className="go" disabled={busy} onClick={run(async () => syncNow())}>SYNC NOW</button>
+              <button type="button" className="go" disabled={busy} onClick={run(signOut)}>SIGN OUT</button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await sendLink(email);
+              setSent(true);
+            })();
+          }}>
+            <label>Email address
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" /></label>
+            <p className="fine">You get a link. No password to make or lose.</p>
+            {sent && !standIn && <p role="status">Link sent. Open it on this device.</p>}
+            {sent && standIn && link && <p role="status">No email was sent. <a href={link}>Open the link it would have held</a></p>}
+            <button type="submit" className="go" disabled={busy || !email}>SEND THE LINK</button>
+          </form>
+        )}
+      </fieldset>
+      <fieldset>
+        <legend>WHAT SYNCS</legend>
+        <p>Your crate list, beat grids, sections, keys, corrections and cue points.</p>
+        <p>Sound never leaves this device. On another one the song is listed, and plays once you drop its file there.</p>
+        <p className="fine">Everything on the deck works signed out too.</p>
+      </fieldset>
+      {standIn && (
+        <fieldset className="standin">
+          <legend>STAND-IN</legend>
+          <p>No server is connected yet, so this account lives only in this browser. It behaves like the real one: signing in, syncing, signing out and deleting can all be tried.</p>
+        </fieldset>
+      )}
+      {user && (
+        <fieldset>
+          <legend>DELETE ACCOUNT</legend>
+          <p>Removes the account and everything stored under it. Songs split on this device stay in its crate.</p>
+          <button type="button" className="go" disabled={busy} onBlur={() => setAsking(false)} onClick={asking ? run(async () => {
+            await deleteAccount();
+            setAsking(false);
+          }) : () => setAsking(true)}>{asking ? "YES, DELETE IT" : "DELETE"}</button>
+        </fieldset>
+      )}
+    </div>
+  );
+}

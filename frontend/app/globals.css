@@ -83,6 +83,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
   height: calc(var(--u) * 36); padding: 0 calc(var(--u) * 15); border-radius: calc(var(--u) * 7);
   background: linear-gradient(#80858b, #565a60 49%, #43474c 50%, #505459); box-shadow: inset 0 1px 0 #ffffff80, 0 0 0 1px #000, 0 calc(var(--u) * 3) 0 #0b0c0d, 0 calc(var(--u) * 5) calc(var(--u) * 6) #000a;
 }
+.flatkey.sync { display: flex; align-items: center; gap: calc(var(--u) * 7); }
 .flatkey:active { transform: translateY(calc(var(--u) * 2.5)); box-shadow: inset 0 calc(var(--u) * 2) calc(var(--u) * 5) #000a, 0 0 0 1px #000, 0 calc(var(--u) * 0.5) 0 #0b0c0d; }
 
 /* ---- main screen */
@@ -242,6 +243,8 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .chips button[aria-pressed="true"], .chips button[aria-checked="true"] { opacity: 1; color: #120a03; background: var(--c, #d8d3c8); box-shadow: inset 0 1px 0 #fff9, 0 0 8px color-mix(in srgb, var(--c, #000) 60%, #0000); }
 .chips button:disabled { opacity: 0.25; }
 
+.account form { display: contents; } .account .big { overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--u) * 16); color: var(--amber); opacity: 1; }
+.account { grid-template-columns: repeat(4, 1fr); } .standin { outline: 1px dashed #ff8a1f88; }
 .tune { grid-template-columns: 1.1fr 0.8fr 1.35fr 0.95fr; }
 .tune .big { font-size: calc(var(--u) * 25); font-weight: 700; color: var(--amber); opacity: 1; line-height: 1; } .tune .big small { font-size: calc(var(--u) * 11); font-weight: 500; opacity: 0.75; }
 .tune .chips button:not([role="radio"]), .tune .chip { opacity: 1; padding: 0.6em 0.8em; border-radius: 4px; background: linear-gradient(#4a4c51, #303236); box-shadow: inset 0 1px 0 #ffffff33, 0 1px 2px #000; }

@@ -1,0 +1,163 @@
+/**
+ * Accounts and sync, wired to the crate. With NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_KEY set it talks to that
+ * project; without them it runs on the stand-in, which keeps everything on this device and says so on screen.
+ * What syncs: the crate list, analyses, corrections and cues. Sound never does.
+ */
+import type { BarLevels } from "../engine/events.ts";
+import type { Corrections } from "../engine/corrections.ts";
+import { STEMS, type Analysis, type Relief, type Stem } from "../engine/types.ts";
+import { SyncEngine, type SyncStatus } from "../sync/engine.ts";
+import { createStandIn, type StandIn } from "../sync/standin.ts";
+import { createSupabase } from "../sync/supabase.ts";
+import type { KeyValue, Lock, SyncRecord, User } from "../sync/types.ts";
+import { getSong, listCrate, putSong, removeSong, type CrateSong } from "./library.ts";
+import { Store } from "./store.ts";
+
+export interface AccountState {
+  user: User | null;
+  status: SyncStatus | null;
+  standIn: boolean;
+  /** the stand-in's undelivered email */
+  link: string | null;
+  /** counts crate changes that came from another device */
+  arrived: number;
+}
+export const account = new Store<AccountState>({ user: null, status: null, standIn: true, link: null, arrived: 0 });
+
+// ---- device storage for the sync engine
+
+let db: Promise<IDBDatabase> | null = null;
+const open = () => (db ??= new Promise<IDBDatabase>((ok, no) => {
+  const r = indexedDB.open("strata-sync", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("kv");
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+}));
+async function kv<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const d = await open();
+  return new Promise((ok, no) => {
+    const t = d.transaction("kv", mode), r = f(t.objectStore("kv"));
+    t.oncomplete = () => ok(r.result);
+    t.onerror = t.onabort = () => no(t.error);
+  });
+}
+const storage: KeyValue = {
+  get: (key) => kv<unknown>("readonly", (s) => s.get(key)),
+  set: (key, value) => kv("readwrite", (s) => s.put(value, key)).then(() => {}),
+  delete: (key) => kv("readwrite", (s) => s.delete(key)).then(() => {}),
+  keys: (prefix) => kv("readonly", (s) => s.getAllKeys(IDBKeyRange.bound(prefix, `${prefix}\uffff`))).then((k) => k.map(String)),
+};
+
+const across = (name: string): Lock | undefined =>
+  navigator.locks ? (work) => navigator.locks.request(name, work) as ReturnType<typeof work> : undefined;
+
+// ---- songs as plain JSON and back
+
+const each = <T, U>(o: Record<Stem, T>, f: (v: T) => U) => Object.fromEntries(STEMS.map((s) => [s, f(o[s])])) as Record<Stem, U>;
+const half = (x: ArrayLike<number>) => Array.from(x, (v) => Math.round(v * 2) / 2);
+const ms = (x: number) => Math.round(x * 1e4) / 1e4;
+
+function analysisOut(a: Analysis, l: BarLevels) {
+  const { relief: _, ...rest } = a;
+  void _;
+  return {
+    analysis: JSON.parse(JSON.stringify({ ...rest, grid: { ...a.grid, beats: a.grid.beats.map(ms) } })) as unknown,
+    levels: { bars: l.bars, mix: half(l.mix), db: each(l.db, half), on: each(l.on, (v) => Array.from(v)) },
+  };
+}
+/** The picture of the ground stays with the sound, so a song from another device arrives flat. */
+export function flatRelief(duration: number): Relief {
+  const rate = 5, columns = Math.ceil(duration * rate), none = Object.fromEntries(STEMS.map((s) => [s, 0])) as Record<Stem, number>;
+  return { rate, columns, bands: 1, level: each(none, () => new Float32Array(columns)), bandLevel: each(none, () => new Uint8Array(columns)) };
+}
+
+// ---- the engine
+
+let engine: SyncEngine | null = null;
+let standIn: StandIn | null = null;
+
+/** Call once in the browser. Returns something to tell the person, if the sign-in link did not work. */
+export async function startAccount(): Promise<string | null> {
+  if (engine) return null;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_KEY;
+  const far = url && key ? createSupabase({ url, key, session: storage, lock: across("strata-session") }) : (standIn = createStandIn({ session: storage, lock: across("strata-session"), address: location.origin + location.pathname }));
+  engine = new SyncEngine({ storage, ...far, lock: across("strata-sync") });
+  account.set({ standIn: engine.isStandIn });
+  engine.onStatus((status) => account.set({ status, user: engine!.user }));
+  engine.onChange((records) => void arrive(records));
+  let problem: string | null = null;
+  try {
+    await engine.open(location.href);
+  } catch (e) {
+    problem = (e as Error).message;
+  }
+  const here = new URL(location.href);
+  if (["token_hash", "type", "standin_token"].some((k) => here.searchParams.has(k))) {
+    for (const k of ["token_hash", "type", "standin_token"]) here.searchParams.delete(k);
+    history.replaceState(null, "", here);
+  }
+  account.set({ user: engine.user });
+  const wake = () => document.visibilityState === "visible" && void engine!.sync();
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
+  return problem;
+}
+
+export async function sendLink(email: string) {
+  await engine!.sendLink(email);
+  account.set({ link: standIn?.auth.lastLink ?? null });
+}
+export async function signOut() {
+  await engine!.signOut();
+  await forgetVisitors();
+}
+export async function deleteAccount() {
+  await engine!.deleteAccount();
+  await forgetVisitors();
+}
+export const syncNow = () => engine?.sync();
+
+/** Signed out: songs split on this device stay. Entries that only came from the account go with it. */
+async function forgetVisitors() {
+  for (const c of await listCrate()) if (!c.audio) await removeSong(c.id);
+  account.set((s) => ({ user: null, link: null, arrived: s.arrived + 1 }));
+}
+
+/** Copy a crate song's current state into the sync engine. Safe to call often: unchanged fields cost nothing. */
+export async function mirror(id: string) {
+  const s = await getSong(id);
+  if (!s || !engine) return;
+  try {
+    await engine.put("crate", id, { title: s.title, artist: s.artist, fileName: s.fileName, added: s.added });
+    await engine.put("analyses", id, analysisOut(s.analysis, s.levels));
+    await engine.put("cues", id, { cue: ms(s.cue) });
+    const c = s.corrections;
+    await engine.put("corrections", id, { grid: c.grid ?? null, key: c.key ?? null, sections: c.sections ?? null, drops: c.drops ?? null });
+  } catch {
+    // The song is safe in the crate either way; the status line counts what could not be sent.
+  }
+}
+export async function unmirror(id: string) {
+  for (const c of ["crate", "analyses", "cues", "corrections"] as const) await engine?.remove(c, id);
+}
+
+/** Another device changed something: rebuild those songs in the local crate. */
+async function arrive(records: SyncRecord[]) {
+  for (const id of new Set(records.map((r) => r.id))) {
+    const [crate, stored, cue, fixes] = await Promise.all((["crate", "analyses", "cues", "corrections"] as const).map((c) => engine!.get(c, id)));
+    if (!crate) {
+      await removeSong(id);
+      continue;
+    }
+    if (!stored) continue; // its analysis is still on the way
+    const old = await getSong(id), a = stored.analysis as Analysis, l = stored.levels as { bars: number; mix: number[]; db: Record<Stem, number[]>; on: Record<Stem, number[]> };
+    const corrections = Object.fromEntries(Object.entries(fixes ?? {}).filter(([, v]) => v !== null)) as Corrections;
+    await putSong({
+      id, title: String(crate.title ?? ""), artist: String(crate.artist ?? ""), fileName: String(crate.fileName ?? ""), added: Number(crate.added) || 0,
+      analysis: old?.audio ? old.analysis : { ...a, relief: flatRelief(a.duration) },
+      levels: old?.audio ? old.levels : { bars: l.bars, mix: Float32Array.from(l.mix), db: each(l.db, (v) => Float32Array.from(v)), on: each(l.on, (v) => Uint8Array.from(v)) },
+      corrections, cue: Number(cue?.cue) || 0, audio: old?.audio ?? false, ...(old?.dna ? { dna: old.dna } : {}),
+    } satisfies CrateSong);
+  }
+  account.set((s) => ({ arrived: s.arrived + 1 }));
+}

@@ -1,5 +1,6 @@
 "use client";
 import { useRef } from "react";
+import { account } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
 import { useStore } from "@/lib/state/store";
 import { clock } from "@/lib/text";
@@ -15,6 +16,7 @@ export function Header({ onLoad }: { onLoad: () => void }) {
     if (time.current && time.current.textContent !== x) time.current.textContent = x;
     if (left.current && left.current.textContent !== y) left.current.textContent = y;
   });
+  const user = useStore(account, (s) => s.user), standIn = useStore(account, (s) => s.standIn);
   const sure = a && a.key.confidence >= 0.35, steady = a?.grid.steady;
   return (
     <header className="plate head">
@@ -32,6 +34,10 @@ export function Header({ onLoad }: { onLoad: () => void }) {
         <span>{a ? `${a.key.camelot}${sure ? "" : "?"}` : "--"}</span><small>{a ? a.key.name : "KEY"}</small>
       </div>
       <button type="button" className="flatkey" onClick={onLoad}>LOAD</button>
+      <button type="button" className="flatkey sync" title={user ? `${user.email}${standIn ? ". Stand-in account, on this device only" : ""}` : "Accounts are optional"} onClick={() => {
+        controls.sound("press");
+        deck.set((s) => ({ tab: "account", drawer: !(s.drawer && s.tab === "account") }));
+      }}><i className={`lamp ${user ? "on" : ""}`} />{user ? "SYNC" : "SIGN IN"}</button>
       <Slide on={clicks} onChange={(v) => deck.set({ clicks: v })} label="Click sounds">CLICKS</Slide>
     </header>
   );

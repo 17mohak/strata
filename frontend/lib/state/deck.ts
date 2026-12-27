@@ -12,10 +12,14 @@ import { SAMPLE_RATE, STEMS, type Analysis, type Relief, type SongEvent, type St
 import type { Device, FromWorker, ToWorker } from "../work/protocol.ts";
 import { correct, type Corrections } from "../engine/corrections.ts";
 import { decodeShare } from "../export/shareLink.ts";
+import { flatRelief, mirror, startAccount, unmirror } from "./account.ts";
 import { DEMOS, loadDemo, type Demo } from "./demos.ts";
 import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 import { readTags } from "./tags.ts";
+
+export const TABS = ["crate", "tune", "export", "account", "keys"] as const;
+export type Tab = (typeof TABS)[number];
 
 export type Phase =
   | "empty"
@@ -80,6 +84,7 @@ export interface DeckState {
   master: number;
   clicks: boolean;
   drawer: boolean;
+  tab: Tab;
   notice: string | null;
   /** counts cracks, so the stage can run the animation once per crack */
   cracks: number;
@@ -93,7 +98,7 @@ const freshStrips = () => Object.fromEntries(STEMS.map((s) => [s, strip()])) as 
 export const deck = new Store<DeckState>({
   song: null, phase: "empty", base: null, corrections: {}, analysis: null, levels: null, relief: null, work: null, splitUpTo: 0,
   playing: false, view: "deck", fly: false, why: false, pads: "moments", loop: null, cue: 0,
-  strips: freshStrips(), master: 0.85, clicks: true, drawer: false, notice: null, cracks: 0, crate: 0,
+  strips: freshStrips(), master: 0.85, clicks: true, drawer: false, tab: "crate", notice: null, cracks: 0, crate: 0,
 });
 
 /** Fader travel to gain: unity at the top, a console-like taper, silence at the bottom. */
@@ -277,7 +282,7 @@ class Controls {
     const next = patch === null ? {} : { ...corrections, ...patch };
     this.settle(base, next);
     if (loop) this.setLoop(loop); // the same bars, now somewhere else
-    void updateSong(song.id, { corrections: next }).catch(() => {});
+    void updateSong(song.id, { corrections: next }).then(() => mirror(song.id)).catch(() => {});
   }
 
   /** A fresh upload is ready: crack it, then put it in the crate while it plays. */
@@ -296,6 +301,7 @@ class Controls {
       await makeRoom(frames * 16, song.id);
       const audio = await saveAudio(song.id, (k) => this.player.readPcm(k, 0, frames));
       await updateSong(song.id, { audio });
+      await mirror(song.id);
     } catch {
       this.notice("This browser would not let Strata keep the song. It plays now, and will need splitting again next time.");
     }
@@ -322,6 +328,7 @@ class Controls {
   /** Take a song out of the crate, sound and all. */
   async forget(id: string) {
     await removeSong(id);
+    await unmirror(id);
     deck.set((s) => ({ crate: s.crate + 1 }));
   }
 
@@ -340,6 +347,7 @@ class Controls {
 
   /** Whatever the address asks for: a shared analysis, a demo by name, or the first demo. */
   async start() {
+    void startAccount().then((problem) => problem && this.notice(problem));
     const url = new URL(location.href), demo = url.searchParams.get("demo");
     const code = /^#s=(.+)$/.exec(url.hash)?.[1];
     if (code && !demo) {
@@ -352,13 +360,8 @@ class Controls {
 
   private openLink(s: NonNullable<Awaited<ReturnType<typeof decodeShare>>>) {
     this.reset();
-    const { duration } = s.analysis, rate = 5, columns = Math.ceil(duration * rate), bands = 1;
     // no sound travelled with the link, so the ground is drawn flat instead of invented
-    const relief: Relief = {
-      rate, columns, bands,
-      level: Object.fromEntries(STEMS.map((k) => [k, new Float32Array(columns)])) as Relief["level"],
-      bandLevel: Object.fromEntries(STEMS.map((k) => [k, new Uint8Array(columns)])) as Relief["bandLevel"],
-    };
+    const { duration } = s.analysis, relief = flatRelief(duration);
     const analysis = { ...s.analysis, relief };
     deck.set({ song: { id: "link", title: s.title, artist: s.artist, source: "link", duration }, phase: "open", view: "section", work: null, splitUpTo: duration, base: null, analysis, levels: null, relief });
   }
@@ -419,7 +422,8 @@ class Controls {
     } else if (Math.abs(this.position - s.cue) > 0.05) {
       const cue = s.analysis ? this.snapBeat(this.position) : this.position;
       deck.set({ cue });
-      if (s.song.source === "file") void updateSong(s.song.id, { cue }).catch(() => {});
+      const { id, source } = s.song;
+      if (source === "file") void updateSong(id, { cue }).then(() => mirror(id)).catch(() => {});
     } else this.player.seek(s.cue);
   }
   private snapBeat(t: number) {
