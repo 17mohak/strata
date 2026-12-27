@@ -52,7 +52,7 @@ export function Screen() {
           for (const x of a.events) if (x.time <= v.play + 0.05 && v.play < x.time + hold && (!e || x.time > e.time || x.kind === "drop")) e = x;
         }
         if (e !== shown) setEvent((shown = e));
-        if (showFps && ++count % 20 === 0) setFps(`${st!.fps.toFixed(0)} FPS · ${st!.cost.toFixed(1)} MS`);
+        if (showFps && ++count % 20 === 0) setFps(`${st!.fps.toFixed(0)} FPS · ${st!.cost.toFixed(1)} MS · ${controls.player.gaps ?? "?"} GAPS`);
       };
     });
     return () => {

@@ -100,8 +100,14 @@ export class Player {
     const [l, r] = await this.readPcm(slot, from, to);
     return [fromPcm(l), fromPcm(r)];
   }
-  /** Copy part of a layer back out of the audio thread. Frames; `to` is not included. */
-  readPcm(slot: number, from: number, to: number): Promise<[Int16Array, Int16Array]> {
+  /** Copy part of a layer back out of the audio thread. Frames; `to` is not included. In pieces, because copying a whole song at once
+   *  keeps that thread from playing. */
+  async readPcm(slot: number, from: number, to: number): Promise<[Int16Array, Int16Array]> {
+    const out: [Int16Array, Int16Array] = [new Int16Array(to - from), new Int16Array(to - from)], piece = 4 * SAMPLE_RATE;
+    for (let at = from; at < to; at += piece) (await this.readPiece(slot, at, Math.min(to, at + piece))).forEach((x, c) => out[c].set(x, at - from));
+    return out;
+  }
+  private readPiece(slot: number, from: number, to: number): Promise<[Int16Array, Int16Array]> {
     const id = ++this.asked;
     return new Promise((done) => {
       this.waiting.set(id, done);
@@ -113,6 +119,11 @@ export class Player {
     const out = this.ctx.createMediaStreamDestination();
     this.node?.connect(out);
     return { stream: out.stream, stop: () => this.node?.disconnect(out) };
+  }
+
+  /** How often the sound ran dry since the page opened, where the browser tells (Chrome does). */
+  get gaps(): number | null {
+    return (this.ctx as AudioContext & { playbackStats?: { underrunEvents: number } }).playbackStats?.underrunEvents ?? null;
   }
 
   /** Seconds. What is being heard now, not what was last computed. */

@@ -6,6 +6,7 @@
  * - Touching the jog wheel hands the speed over to the hand. Letting go gives it back with inertia,
  *   like a platter returning to the motor.
  */
+import { Limiter } from "./limiter.ts";
 import { HEADROOM, METER, SLOTS, type FromDeck, type ToDeck } from "./protocol.ts";
 
 declare const sampleRate: number;
@@ -44,6 +45,7 @@ class Deck extends AudioWorkletProcessor {
   private shared: Float32Array | null = null;
   private busL = new Float32Array(128);
   private busR = new Float32Array(128);
+  private limiter = new Limiter(128, sampleRate);
 
   constructor() {
     super();
@@ -240,9 +242,10 @@ class Deck extends AudioWorkletProcessor {
     }
     for (let i = 0; i < n; i++) {
       this.master += (this.masterGoal - this.master) * 0.003;
-      L[i] = limit(this.busL[i] * this.master);
-      R[i] = limit(this.busR[i] * this.master);
+      this.busL[i] *= this.master;
+      this.busR[i] *= this.master;
     }
+    this.limiter.run(this.busL, this.busR, L, R);
     this.count += n;
     if (this.count >= 512) this.report();
     return true;
@@ -270,13 +273,6 @@ class Deck extends AudioWorkletProcessor {
 function hermite(a: number, b: number, c: number, d: number, f: number): number {
   const m = (c - a) / 2, k = b - c, v = m + k, w = v + (d - b) / 2 + k;
   return ((w * f - (v + w)) * f + m) * f + b;
-}
-
-/** Transparent below -1.4 dB, then bends instead of clipping. */
-function limit(x: number): number {
-  const a = Math.abs(x);
-  if (a <= 0.85) return x;
-  return Math.sign(x) * (0.85 + 0.15 * Math.tanh((a - 0.85) / 0.15));
 }
 
 registerProcessor("strata-deck", Deck);
