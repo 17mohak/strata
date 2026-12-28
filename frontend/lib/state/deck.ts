@@ -14,7 +14,7 @@ import type { Device, FromWorker, ToListener, ToSplitter } from "../work/protoco
 import { correct, type Corrections } from "../engine/corrections.ts";
 import { CloudSplitter, MAX_BYTES as CLOUD_BYTES } from "../cloud/client.ts";
 import { decodeShare } from "../export/shareLink.ts";
-import { flatRelief, mirror, startAccount, unmirror } from "./account.ts";
+import { account, flatRelief, mirror, startAccount, unmirror } from "./account.ts";
 import { DEMOS, loadAnalysis, loadLayers, type Demo } from "./demos.ts";
 import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
 import { dropSound, fetchSound, sound } from "./sound.ts";
@@ -168,6 +168,7 @@ class Controls {
     this.player.wake();
     this._clicks!.enabled = deck.get().clicks;
     this._clicks!.play(kind);
+    if (deck.get().clicks && (kind === "press" || kind === "toggle")) navigator.vibrate?.(8);
   }
 
   notice(text: string | null, ms = 6000) {
@@ -557,8 +558,12 @@ class Controls {
 
   /** Whatever the address asks for: a shared analysis, a demo by name, or the first demo. */
   async start() {
-    void startAccount(() => !!deck.get().work || this.line.active).then((problem) => problem && this.notice(problem));
-    const url = new URL(location.href), demo = url.searchParams.get("demo");
+    const url = new URL(location.href), byLink = url.searchParams.has("token_hash");
+    void startAccount(() => !!deck.get().work || this.line.active).then((problem) => {
+      if (problem) this.notice(problem);
+      else if (byLink && account.get().user) deck.set({ drawer: true, tab: "crate" });
+    });
+    const demo = url.searchParams.get("demo");
     const code = /^#s=(.+)$/.exec(url.hash)?.[1];
     if (code && !demo) {
       const shared = await decodeShare(code);

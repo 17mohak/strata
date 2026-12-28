@@ -2,6 +2,7 @@
  * Demo songs. To swap in your own music, replace the folder in public/demos and this list; nothing
  * else refers to a demo by name. `node engine/node/demo.mts` prepares a folder from any audio file.
  */
+import { decode } from "../audio/decode.ts";
 import { toPcm } from "../audio/protocol.ts";
 import type { BarLevels } from "../engine/events.ts";
 import { STEMS, type Analysis, type Stem } from "../engine/types.ts";
@@ -43,7 +44,7 @@ export async function loadLayers(d: Demo, ctx: AudioContext, onLayer: (s: Stem, 
   await Promise.all(STEMS.map(async (s) => {
     const r = await fetch(`/demos/${d.id}/${s}.ogg`, { signal });
     if (!r.ok) throw new Error(`${s} ${r.status}`);
-    const b = await ctx.decodeAudioData(await r.arrayBuffer());
-    if (!signal.aborted) onLayer(s, [toPcm(b.getChannelData(0)), toPcm(b.getChannelData(1))], ++done / STEMS.length);
+    const [left, right] = await decode(ctx, await r.arrayBuffer());
+    if (!signal.aborted) onLayer(s, [toPcm(left), toPcm(right)], ++done / STEMS.length);
   }));
 }

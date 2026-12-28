@@ -15,7 +15,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: #120c09; color: var(--ink); -webkit-font-smoothing: antialiased; }
-body { font: 500 max(10.5px, calc(var(--u) * 12)) / 1.35 var(--mono), monospace; user-select: none; }
+body { font: 500 max(10.5px, calc(var(--u) * 12)) / 1.35 var(--mono), monospace; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { cursor: default; }
 a { color: inherit; text-underline-offset: 3px; }
@@ -239,7 +239,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .exports legend { float: left; font: 800 calc(var(--u) * 11) var(--label); font-stretch: 125%; letter-spacing: 0.08em; color: var(--amber); }
 .exports p { opacity: 0.78; } .exports .fine { font-size: max(9px, calc(var(--u) * 10.4)); opacity: 0.6; }
 .exports label { display: grid; gap: 0.35em; } .exports .pair { grid-template-columns: 1fr auto; align-items: center; }
-.exports input, .exports select { font: inherit; color: var(--amber); background: #0b0704; border: 0; border-radius: 4px; padding: 0.45em 0.6em; box-shadow: inset 0 2px 4px #000, 0 1px 0 #ffffff24; min-width: 0; user-select: text; }
+.exports input, .exports select { font: inherit; color: var(--amber); background: #0b0704; border: 0; border-radius: 4px; padding: 0.45em 0.6em; box-shadow: inset 0 2px 4px #000, 0 1px 0 #ffffff24; min-width: 0; user-select: text; -webkit-user-select: text; }
 .exports input::placeholder { color: #ff8a1f66; }
 .exports .go { margin-top: auto; padding: calc(var(--u) * 10); border-radius: calc(var(--u) * 6); font: 800 calc(var(--u) * 11) var(--label); font-stretch: 125%; letter-spacing: 0.06em; color: #160b02; background: linear-gradient(#ffb061, #ff8a1f 49%, #ee7708 50%, #ff8a1f); box-shadow: inset 0 1px 0 #ffffff99, 0 0 0 1px #000, 0 calc(var(--u) * 3) 0 #3a1c02; }
 .exports .go + .go { margin-top: 0; }
@@ -277,24 +277,80 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .tune .chips button:not([role="radio"]), .tune .chip { opacity: 1; padding: 0.6em 0.8em; border-radius: 4px; background: linear-gradient(#4a4c51, #303236); box-shadow: inset 0 1px 0 #ffffff33, 0 1px 2px #000; }
 .tune .chips button:disabled { opacity: 0.3; }
 
-/* ---- the pocket deck */
-.pocket { --u: min(calc(100vw / 420), calc(100dvh / 760)); padding: calc(var(--u) * 12); }
-.pocket .chassis { padding: calc(var(--u) * 10) calc(var(--u) * 10) calc(var(--u) * 12); gap: calc(var(--u) * 10); }
-.pocket .head { justify-content: space-between; padding-right: calc(var(--u) * 10); }
-.pocket .lcd.track { flex: none; height: calc(var(--u) * 54); } .pocket .lcd.track small { font-size: calc(var(--u) * 11); }
-.pocket .screen { min-height: calc(var(--u) * 170); }
-.keysplate { padding: calc(var(--u) * 22) calc(var(--u) * 14) calc(var(--u) * 10); display: grid; gap: calc(var(--u) * 20); }
-.keysplate .row { display: flex; justify-content: space-evenly; align-items: center; min-height: calc(var(--u) * 58); }
-.keysplate .key-tr { width: calc(var(--u) * 96); } .keysplate .key-pad { width: calc(var(--u) * 74); height: calc(var(--u) * 60); } .keysplate .key-pad b { font-size: calc(var(--u) * 11); }
-.solos .key-s { width: calc(var(--u) * 74); height: calc(var(--u) * 55.5); } .solos .key-s img { inset: calc(var(--u) * -25.9); width: calc(100% + var(--u) * 51.8); height: calc(100% + var(--u) * 51.8); }
-.solos b { font: 900 calc(var(--u) * 10.5) / 1 var(--label); font-stretch: 110%; }
-.keysplate p { text-align: center; color: #ebe8e0; text-shadow: 0 -1px 0 #000a; font-size: max(10px, calc(var(--u) * 11)); }
+/* ---- the pocket deck: one panel at a time, and trays that slide over it */
+.pocket { --u: min(calc(100vw / 420), calc(100dvh / 700)); padding: calc(var(--u) * 10); -webkit-touch-callout: none; }
+.pocket button { touch-action: manipulation; }
+.pocket .chassis {
+  padding: calc(var(--u) * 9) calc(var(--u) * 9) calc(var(--u) * 11); display: grid; gap: calc(var(--u) * 9);
+  grid-template: "head" calc(var(--u) * 50) "track" calc(var(--u) * 56) "screen" minmax(0, 1fr) "panel" calc(var(--u) * 238) "play" calc(var(--u) * 72) "dock" calc(var(--u) * 42) / minmax(0, 1fr);
+}
+.pocket .head { grid-area: head; height: auto; justify-content: space-between; padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 2); }
+.pocket .head h1 { height: calc(var(--u) * 44); margin: 0 calc(var(--u) * -16); }
+.pocket .flatkey { height: calc(var(--u) * 38); padding: 0 calc(var(--u) * 12); white-space: nowrap; }
+.pocket .flatkey[aria-expanded="true"] { color: #ffc58a; box-shadow: inset 0 calc(var(--u) * 2) calc(var(--u) * 5) #000a, 0 0 0 1px #000; transform: translateY(calc(var(--u) * 2)); }
+.pocket .lcd.track { grid-area: track; height: auto; margin: 0 calc(var(--u) * 3); padding-top: calc(var(--u) * 8); touch-action: none; cursor: ew-resize; }
+.pocket .lcd.track > span { font-size: calc(var(--u) * 19); }
+.pocket .lcd.track small { display: flex; justify-content: space-between; gap: 1em; font-size: max(10px, calc(var(--u) * 12)); margin-top: calc(var(--u) * 2); }
+.pocket .lcd.track small em { font-style: normal; overflow: hidden; text-overflow: ellipsis; } .pocket .lcd.track small span { font: inherit; flex: none; overflow: visible; }
+.pocket .lcd.track > i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * 4); background: var(--amber); transform-origin: 0 50%; box-shadow: 0 0 calc(var(--u) * 8) var(--amber); }
+.pocket .screen { grid-area: screen; }
 .pocket .caption { max-width: 92%; } .pocket .credit { display: none; }
-@media (orientation: landscape) {
+.pocket .look { font-size: max(10px, calc(var(--u) * 11)); right: 0.9em; top: 0.9em; } .pocket .look button { padding: 0.85em 1em; }
+.pocket .ask-box { width: 88%; } .pocket .notice { width: 88%; max-width: none; z-index: 1; }
+
+.panel { grid-area: panel; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: calc(var(--u) * 2) calc(var(--u) * 10) calc(var(--u) * 11); }
+.pocket .banks { height: calc(var(--u) * 36); flex: none; align-items: stretch; }
+.pocket .banks button { font-size: max(9px, calc(var(--u) * 10.6)); padding: 0 calc(var(--u) * 6); }
+.pocket .panels { justify-content: space-evenly; border-bottom: 1px solid #0007; box-shadow: 0 1px 0 #ffffff2e; }
+.strips { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding-top: calc(var(--u) * 10); }
+.pocket .strip { flex: none; min-width: 0; min-height: 0; grid-template: auto minmax(0, 1fr) auto / auto auto; column-gap: calc(var(--u) * 9); row-gap: calc(var(--u) * 7); }
+.pocket .strip h2 { font-size: max(8.5px, calc(var(--u) * 10)); }
+.pocket .strip .well { width: calc(var(--u) * 17); padding: calc(var(--u) * 2); }
+.pocket .fader { width: calc(var(--u) * 46); height: calc(100% - var(--u) * 26); margin: calc(var(--u) * 13) 0; }
+.pocket .slot { top: calc(var(--u) * -13); bottom: calc(var(--u) * -13); }
+.pocket .cap { width: calc(var(--u) * 62); height: calc(var(--u) * 47.6); margin: calc(var(--u) * -23.8) 0 0 calc(var(--u) * -31); }
+.pocket .strip .keys { grid-column: 1 / -1; flex-direction: row; gap: calc(var(--u) * 7); }
+.pocket .strip .key-s { width: calc(var(--u) * 40); height: calc(var(--u) * 36); }
+.pocket .pads { flex: 1; min-height: 0; height: auto; }
+.pocket .pads .grid { flex: 1; align-content: space-evenly; justify-content: space-evenly; padding: 0; row-gap: calc(var(--u) * 6); }
+.pocket .key-pad { width: calc(var(--u) * 84); height: calc(var(--u) * 66); }
+.wheel { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-evenly; }
+.pocket .jog { width: calc(var(--u) * 232); margin: calc(var(--u) * -14); }
+.pocket .slides { gap: calc(var(--u) * 6); } .pocket .slide { min-height: 36px; font-size: max(9px, calc(var(--u) * 10.6)); }
+.pocket .head .view { margin-left: auto; }
+.play { grid-area: play; display: flex; align-items: center; justify-content: space-evenly; }
+.pocket .key-split { width: calc(var(--u) * 146); height: calc(var(--u) * 50.4); } .pocket .key-split .legend { font-size: calc(var(--u) * 21); }
+.pocket .key-tr { width: calc(var(--u) * 80); height: calc(var(--u) * 52.6); }
+.dock { grid-area: dock; display: grid; grid-template-columns: repeat(5, 1fr); gap: calc(var(--u) * 7); }
+.pocket .dock .flatkey { padding: 0; display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 5); font-size: max(8.5px, calc(var(--u) * 10)); }
+
+.sheet { grid-area: screen / 1 / panel / 1; z-index: 4; position: relative; overflow: hidden; pointer-events: none; border-radius: calc(var(--u) * 12); }
+.sheet.open { pointer-events: auto; }
+/* in here a unit is a fixed size, so that text and buttons fit a finger on every phone */
+.leaf {
+  --u: 1.28px; position: absolute; inset: 0; display: flex; flex-direction: column; border-radius: 12px; transform: translateY(101%); visibility: hidden; transition: transform 0.34s cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0s 0.34s;
+  background: radial-gradient(#ffffff08 1px, #0000 1.4px) 0 0 / 5px 5px, #151516; box-shadow: inset 0 1px 0 #ffffff3d, inset 0 0 0 1px #000; font-size: 14px;
+}
+.sheet.open .leaf { transform: none; visibility: visible; transition: transform 0.34s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.leaf > h2 { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 8px 16px; font-size: 15px; color: var(--amber); }
+.leaf > h2 .flatkey { height: 36px; font-size: 11px; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 20px; scrollbar-width: thin; scrollbar-color: #55585d #0000; }
+.scroll > .slide { margin-bottom: 14px; font-size: 12px; }
+.leaf .crate { height: auto; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.leaf .crate .remove { padding: 12px 16px; font-size: 15px; } .leaf .crate b { font-size: 15px; } .leaf .crate small, .leaf .fine, .leaf .card i { font-size: 12px; }
+.leaf .exports { height: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.leaf .exports fieldset { gap: 13px; } .leaf .exports legend { font-size: 13px; } .leaf .desk { display: none; } .leaf .share { order: -1; }
+.leaf .exports input, .leaf .exports select { font-size: 16px; padding: 0.6em 0.7em; } /* an iPhone zooms the page into anything smaller */
+.leaf .exports .go { padding: 14px 8px; font-size: 13px; } .leaf .chips { gap: 9px; } .leaf .chips button { padding: 0.75em 0.95em; } .leaf .clashes button { padding: 0.8em; }
+.leaf .match { grid-template: auto auto / minmax(0, 1fr); height: auto; } .leaf .modes button { padding: 14px; font-size: 12px; }
+.leaf .answers, .leaf .answers .crate, .leaf .stackpick, .leaf .stackpick .crate { height: auto; } .leaf .map { height: 340px; }
+.exports .code { font-size: 24px !important; font-weight: 700; letter-spacing: 0.28em; text-align: center; width: 100%; }
+@media (orientation: landscape) and (max-height: 600px) {
   .pocket { --u: min(calc(100vw / 860), calc(100dvh / 400)); }
-  .pocket .chassis { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) calc(var(--u) * 390); }
-  .pocket .screen { grid-row: 1 / 4; } .pocket .head, .pocket .lcd.track, .keysplate { grid-column: 2; } .pocket .screen { grid-column: 1; }
-  .keysplate { gap: calc(var(--u) * 12); padding-top: calc(var(--u) * 12); align-content: space-evenly; } .keysplate p { display: none; }
+  .pocket .chassis {
+    grid-template: "head panel" calc(var(--u) * 46) "track panel" calc(var(--u) * 50) "screen panel" minmax(0, 1fr) "screen play" calc(var(--u) * 64) "screen dock" calc(var(--u) * 40) / minmax(0, 1fr) calc(var(--u) * 404);
+  }
+  .sheet { grid-area: track / 1 / dock / 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

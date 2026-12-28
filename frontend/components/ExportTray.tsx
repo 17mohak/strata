@@ -33,7 +33,7 @@ export function ExportTray() {
   };
   return (
     <div className="exports">
-      <fieldset>
+      <fieldset className="wav">
         <legend>LAYERS AS WAV</legend>
         <div className="chips" role="group" aria-label="Layers to save">
           {LAYERS.map((s) => (
@@ -50,7 +50,7 @@ export function ExportTray() {
         </div>
         <button type="button" className="go" disabled={!layers.length || !!busy} onClick={run("wav", () => saveStems({ layers, loopOnly: loopOnly && !!loop, bitDepth: bits }))}>{busy === "wav" ? "SAVING" : "SAVE WAV"}</button>
       </fieldset>
-      <fieldset>
+      <fieldset className="desk">
         <legend>REKORDBOX</legend>
         <p>Beat grid, drops as hot cues, sections as memory cues.</p>
         <label>Folder of the song on this computer
@@ -58,7 +58,7 @@ export function ExportTray() {
         <p className="fine">rekordbox needs the folder to find the file. Importing a song again replaces its grid and all its cues, including your own.</p>
         <button type="button" className="go" disabled={!!busy} onClick={run("rb", () => saveRekordbox(folder))}>SAVE XML</button>
       </fieldset>
-      <fieldset>
+      <fieldset className="desk">
         <legend>VIDEO MARKERS</legend>
         <p>Drops, vocal entries and sections, so cuts land on them.</p>
         <label className="pair">Frame rate
@@ -70,11 +70,16 @@ export function ExportTray() {
           <button type="button" className="go" disabled={!!busy} onClick={run("dr", () => saveResolve(fps, start))}>RESOLVE</button>
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset className="share">
         <legend>SHARE</legend>
         <p>{source === "demo" ? "The link opens this demo with its sections and drops." : "The link opens the analysis without the sound. Your song stays on this device."}</p>
         <button type="button" className="go" disabled={!!busy} onClick={run("link", async () => {
-          await navigator.clipboard.writeText(await shareLink());
+          const url = await shareLink();
+          // A phone has its own way of sharing. Closing that sheet is not a problem worth telling.
+          if (matchMedia("(pointer: coarse)").matches && navigator.share) return navigator.share({ title: "Strata", url }).catch((e: Error) => {
+            if (e.name !== "AbortError") throw e;
+          });
+          await navigator.clipboard.writeText(url);
           controls.notice("Link copied.");
         })}>COPY LINK</button>
         <button type="button" className="go" disabled={!!busy} onClick={run("video", () => saveSplitVideo((s) => setBusy(`video ${clock(s)}`)))}>{busy?.startsWith("video") ? (busy.length > 5 ? `RECORDING ${busy.slice(6)}` : "GETTING READY") : "RECORD THE SPLIT"}</button>

@@ -129,6 +129,22 @@ export async function sendLink(email: string) {
   await engine!.sendLink(email);
   account.set({ link: standIn?.auth.lastLink ?? null });
 }
+/** The email also holds a code, for when the link opens in another browser than the one that waits: a mail app has its own. */
+export async function signInWithCode(email: string, code: string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, apikey = process.env.NEXT_PUBLIC_SUPABASE_KEY;
+  if (!url || !apikey || !engine) return;
+  const r = await fetch(`${url}/auth/v1/verify`, { method: "POST", headers: { apikey, "Content-Type": "application/json" }, body: JSON.stringify({ type: "email", email: email.trim(), token: code }) })
+    .catch(() => null);
+  if (!r || r.status >= 500) throw new Error("No answer. Check the connection and try again.");
+  if (r.status === 429) throw new Error("Too many tries. Wait a minute.");
+  const d = r.ok ? await r.json() as { access_token: string; refresh_token: string; expires_in: number; user: User } : null;
+  if (!d?.access_token) throw new Error("That code is wrong or too old. Check it, or ask for a new email.");
+  // the same shape that lib/sync keeps, so the engine finds itself signed in
+  const keep = () => storage.set("supabase/session", { access: d.access_token, refresh: d.refresh_token, expires: Date.now() + d.expires_in * 1000, user: { id: d.user.id, email: d.user.email } });
+  await (across("strata-session") ?? ((work) => work()))(keep);
+  await engine.open();
+  account.set({ user: engine.user, link: null });
+}
 export async function signOut() {
   leaving = true;
   try {

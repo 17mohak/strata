@@ -88,6 +88,16 @@ export function Screen() {
     const r = host.current!.getBoundingClientRect();
     return overlay.current!.close.timeAt(e.clientX - r.left, e.clientY - r.top, r.width);
   };
+  /** every finger on the glass, and how far apart two of them were */
+  const fingers = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef(0);
+  const apart = () => {
+    const [a, b] = [...fingers.current.values()];
+    return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y));
+  };
+  const lift = (id: number) => {
+    fingers.current.delete(id);
+    pinch.current = 0;
+  };
   const press = useRef<{ x: number; y: number; t: number; strip: boolean; moved: boolean } | null>(null);
 
   return (
@@ -97,6 +107,15 @@ export function Screen() {
       onPointerDown={(e) => {
         if (!stage.current || !song?.duration || e.button !== 0 || (e.target as HTMLElement).closest("a,button")) return;
         e.currentTarget.setPointerCapture(e.pointerId);
+        fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (fingers.current.size > 1) {
+          // a second finger makes it a pinch, so whatever the first one began is off
+          press.current = null;
+          stage.current.release();
+          overlay.current?.close.select(null);
+          pinch.current = fingers.current.size === 2 ? apart() : 0;
+          return;
+        }
         const at = spot(e);
         press.current = { x: e.clientX, y: e.clientY, t: at.time, strip: view === "section" && at.strip, moved: false };
         if (view === "deck") stage.current.grab();
@@ -105,11 +124,18 @@ export function Screen() {
       onPointerMove={(e) => {
         const p = press.current, st = stage.current, o = overlay.current?.close;
         if (!st || !o) return;
+        const was = fingers.current.get(e.pointerId);
+        if (was) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch.current) {
+          const now = apart(), wheel = -Math.log(now / pinch.current) / 0.0013;
+          pinch.current = now;
+          return view === "deck" ? st.dolly(wheel) : o.zoom(wheel);
+        }
         o.point(view === "section" && !spot(e).strip ? e.clientX - host.current!.getBoundingClientRect().left : null);
         if (!p) return;
         if (p.strip) return controls.seek(((e.clientX - host.current!.getBoundingClientRect().left) / host.current!.clientWidth) * deck.get().total);
         if (Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 5) p.moved = true;
-        if (view === "deck") return st.drag(e.movementX, e.movementY);
+        if (view === "deck") return st.drag(e.clientX - (was?.x ?? e.clientX), e.clientY - (was?.y ?? e.clientY));
         const g = deck.get().analysis?.grid;
         if (p.moved && g) {
           // loops start and end on bar lines, whichever way you drag
@@ -120,7 +146,8 @@ export function Screen() {
           o.select({ a: barTime(g, i), b: barTime(g, j) });
         }
       }}
-      onPointerUp={() => {
+      onPointerUp={(e) => {
+        lift(e.pointerId);
         const p = press.current, o = overlay.current?.close, g = deck.get().analysis?.grid;
         press.current = null;
         stage.current?.release();
@@ -131,7 +158,8 @@ export function Screen() {
           o.select(null);
         } else if (!p.moved && view === "section") controls.seek(p.t);
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
+        lift(e.pointerId);
         press.current = null;
         stage.current?.release();
         overlay.current?.close.select(null);

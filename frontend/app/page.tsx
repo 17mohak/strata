@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Device } from "@/components/Device";
 import { Pocket } from "@/components/Pocket";
 import { controls } from "@/lib/state/deck";
@@ -17,5 +17,18 @@ export default function Page() {
   useEffect(() => {
     void controls.start();
   }, []);
-  return small === null ? <main className="table" /> : small ? <Pocket /> : <Device />;
+  const input = useRef<HTMLInputElement>(null);
+  if (small === null) return <main className="table" />;
+  if (!small) return <Device />;
+  // A small window on a computer can split songs like a big one. A phone cannot, so it is not offered there.
+  return (
+    <>
+      <Pocket onLoad={matchMedia("(pointer: fine)").matches ? () => input.current?.click() : undefined} />
+      <input ref={input} type="file" multiple accept="audio/*,video/mp4,.flac,.m4a,.opus" hidden aria-label="Choose song files" onChange={(e) => {
+        const f = Array.from(e.target.files ?? []);
+        e.target.value = "";
+        if (f.length) controls.openFiles(f);
+      }} />
+    </>
+  );
 }

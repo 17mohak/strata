@@ -124,7 +124,7 @@ it would be 2%, and with the songs shuffled it is 2%.
 - Importing into Premiere Pro and DaVinci Resolve. rekordbox 7.2.17 was: titles, cues and grids arrive correctly.
 - Cloud splitting on Modal. The service ran on one computer with the real splitter behind it.
 - Accounts on two real devices. Signing in and sending the crate work on the live site; two devices were tested as two separate
-  browsers against a stand-in server (`engine/harness/account.mjs`). Safari and Firefox were not.
+  browsers against a stand-in server (`engine/harness/account.mjs`). The phone deck was used with simulated fingers at five screen sizes (`engine/harness/phone.mjs`), never on a real phone. Safari and Firefox were not.
 
 ## Models, data and licences
 

@@ -32,6 +32,7 @@ The site is built from the branch `stem-deck`, folder `frontend`, on Vercel, at 
 
 Supabase holds the accounts and Resend sends the email from strata@mohak.codes. The email itself is `frontend/emails/sign-in.html`; after
 changing it, paste it into both "Confirm sign up" and "Magic link or OTP" in Supabase. Supabase sends at most 30 of these an hour.
+The email in the repository now also shows a code to type, which is not in Supabase yet: paste the file there once more.
 Left for you: sign in on a second device, and try signing out and deleting the account there.
 
 Only your account may store sound. To give someone else room, run this in Supabase's SQL editor (900000000 is 900 MB; check what your

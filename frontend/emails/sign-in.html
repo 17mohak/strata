@@ -8,7 +8,7 @@
 <title>Sign in to Strata</title>
 </head>
 <body style="margin:0;padding:0;background-color:#17110d;">
-<div style="display:none;max-height:0;overflow:hidden;color:#17110d;">Your link to the deck. It works once and expires soon.</div>
+<div style="display:none;max-height:0;overflow:hidden;color:#17110d;">Your link and code for the deck. They work once and expire soon.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#17110d" style="background-color:#17110d;">
 <tr><td align="center" style="padding:28px 12px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;border:1px dashed #8a6f42;border-radius:18px;">
@@ -34,7 +34,13 @@
       <tr><td align="center" bgcolor="#ff8a1f" style="background-color:#ff8a1f;background-image:linear-gradient(#ffb061,#ff8a1f 49%,#ee7708 50%,#ff8a1f);border:1px solid #000000;border-bottom:4px solid #3a1c02;border-radius:10px;"><a href="{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=email" style="display:block;padding:16px 46px;font-family:'Arial Black','Segoe UI Black',Arial,sans-serif;font-size:18px;line-height:22px;font-weight:900;letter-spacing:1px;color:#160b02;text-decoration:none;">SIGN IN</a></td></tr>
       </table>
     </td></tr>
-    <tr><td style="padding:0 22px 22px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#d6d3cb;">The link works once and expires soon. Open it in the browser you use Strata in.<br><br>If you didn't ask to sign in, ignore this email and nothing happens.</td></tr>
+    <tr><td style="padding:0 16px 20px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#160b04" style="background-color:#160b04;border:2px solid #0b0c0d;border-bottom-color:#6a6f75;border-radius:8px;">
+      <tr><td align="center" style="padding:14px 12px 2px;font-family:'Courier New',Courier,monospace;font-size:14px;line-height:20px;color:#e0964d;">Or type this code where Strata asks for it</td></tr>
+      <tr><td align="center" style="padding:0 12px 14px;font-family:'Courier New',Courier,monospace;font-size:32px;line-height:40px;font-weight:700;letter-spacing:6px;color:#ff8a1f;">{{ .Token }}</td></tr>
+      </table>
+    </td></tr>
+    <tr><td style="padding:0 22px 22px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#d6d3cb;">Use one or the other: they work once and expire soon. The code is handy on a phone, or to sign in on another device. Never give it to anyone.<br><br>If you didn't ask to sign in, ignore this email and nothing happens.</td></tr>
     </table>
   </td></tr>
   </table>

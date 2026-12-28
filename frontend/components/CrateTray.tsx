@@ -9,11 +9,12 @@ import { queue } from "@/lib/state/queue";
 import { useStore } from "@/lib/state/store";
 import { clock } from "@/lib/text";
 
-/** Songs split on this device, newest first, then the demos. */
-export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean }) {
+/** Songs split on this device, newest first, then the demos. Without `onLoad`, on a phone, songs can be played and not added. */
+export function CrateTray({ onLoad, open }: { onLoad?: () => void; open: boolean }) {
   const song = useStore(deck, (s) => s.song), saved = useStore(deck, (s) => s.crate), arrived = useStore(account, (s) => s.arrived);
   const stored = useStore(sound, (s) => s.have), sending = useStore(sound, (s) => s.sending), room = useStore(sound, (s) => s.limit > 0);
   const line = useStore(queue, (q) => q.songs), waiting = line.filter((s) => s.state === "waiting").length;
+  const user = useStore(account, (s) => s.user);
   const [mine, setMine] = useState<CrateEntry[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   useEffect(() => {
@@ -26,7 +27,12 @@ export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean 
   };
   return (
     <ul className="crate">
-      <li><button type="button" className="add" onClick={onLoad}><b>Add songs</b><span>One, many or a folder</span><small>{room ? "They go to your account too." : "They stay on this device."}</small></button></li>
+      {!onLoad && !user && <li><button type="button" className="add" onClick={() => {
+        controls.sound("press");
+        deck.set({ tab: "account" });
+      }}><b>Sign in to get your songs</b><span>The ones you split on your computer</span><small>They play here, already split.</small></button></li>}
+      {!onLoad && user && !mine.length && <li className="inline"><div><b>No songs yet</b><small>Add one to Strata on your computer and it appears here.</small></div></li>}
+      {onLoad && <li><button type="button" className="add" onClick={onLoad}><b>Add songs</b><span>One, many or a folder</span><small>{room ? "They go to your account too." : "They stay on this device."}</small></button></li>}
       {line.map((s) => (
         <li key={`line-${s.key}`} className={`inline ${s.state}`}>
           <div><b>{s.name}</b><small>{s.text}{s.progress !== null ? ` ${Math.round(s.progress * 100)}%` : ""}</small><i style={{ transform: `scaleX(${s.state === "done" ? 1 : (s.progress ?? 0)})` }} /></div>

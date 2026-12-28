@@ -15,7 +15,8 @@ crate, a second song on top, corrections, exports and the account.
 ## What works
 
 - **The deck.** Split, solo, mute, faders, loops on bar lines, jog wheel, jumps to every drop, vocal entry and section. 60 frames a second or
-  more. It fits every window from a small phone to an ultrawide screen. Phones get a pocket version with the demos.
+  more. It fits every window from a small phone to an ultrawide screen. Phones get the same deck one panel at a time:
+  mixer, pads, jog, sign-in, your songs, match, stack, tune and share. Only splitting needs a computer.
 - **Your own songs.** A 2:23 song was split, analysed and open after 58 seconds, in a clean Chrome on this laptop's built-in graphics. It is
   saved in the crate and opens again in under a second.
 - **A second song on top.** Bars lock, tempo follows, and two voices or bass lines at once glow red until you fade one out.

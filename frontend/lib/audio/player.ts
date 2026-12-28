@@ -21,6 +21,9 @@ export class Player {
   constructor() {
     // The song keeps 150 ms in hand. With the smallest buffer, 10 ms, it tears whenever the computer is busy, and splitting keeps it busy.
     this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 0.15 });
+    // An iPhone with its ring switch on silent mutes web audio unless the page says that it plays music.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = "playback";
     this.quick = new AudioContext({ latencyHint: "interactive" });
     this.ready = this.start();
   }
@@ -54,7 +57,7 @@ export class Player {
 
   /** Browsers only allow sound after a gesture; every control that makes sound calls this first. */
   wake() {
-    for (const c of [this.ctx, this.quick]) if (c.state === "suspended") void c.resume();
+    for (const c of [this.ctx, this.quick]) if (c.state !== "running" && c.state !== "closed") void c.resume().catch(() => {}); // a phone call leaves it "interrupted"
   }
 
   load(frames: number) {

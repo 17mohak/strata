@@ -1,54 +1,161 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
 import { LAYERS } from "@/lib/screen/palette";
-import { controls, deck, moments } from "@/lib/state/deck";
-import { DEMOS } from "@/lib/state/demos";
+import { account } from "@/lib/state/account";
+import { controls, deck, type Tab } from "@/lib/state/deck";
+import { stack } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
-import { padLabel } from "@/lib/text";
+import { clock } from "@/lib/text";
+import { AccountTray } from "./AccountTray";
+import { CrateTray } from "./CrateTray";
+import { ExportTray } from "./ExportTray";
+import { Jog } from "./Jog";
 import { Key } from "./Key";
+import { MatchTray } from "./MatchTray";
+import { Pads } from "./Pads";
 import { Screen } from "./Screen";
+import { StackTray } from "./StackTray";
+import { Strip } from "./Strip";
+import { Slide } from "./Switches";
+import { useTick } from "./tick";
+import { TuneTray } from "./TuneTray";
 
-/** The deck for a phone: the demos, the split, play and solo. Splitting your own song needs a computer. */
-export function Pocket() {
-  const song = useStore(deck, (s) => s.song), a = useStore(deck, (s) => s.analysis), phase = useStore(deck, (s) => s.phase), playing = useStore(deck, (s) => s.playing), strips = useStore(deck, (s) => s.strips);
-  const open = phase === "open" || phase === "cracking", ready = !!song?.duration;
-  const next = () => {
-    controls.sound("press");
-    const i = DEMOS.findIndex((d) => d.id === song?.id);
-    void controls.openDemo(DEMOS[(i + 1) % DEMOS.length].id);
+const PANELS = [["mixer", "MIXER"], ["pads", "PADS"], ["jog", "JOG"]] as const;
+const SHEETS: [Tab, string][] = [["crate", "SONGS"], ["match", "MATCH"], ["stack", "STACK"], ["tune", "TUNE"], ["export", "SHARE"]];
+
+/** The song, and where in it we are. Slide a finger along it to go somewhere else. */
+function Track() {
+  const song = useStore(deck, (s) => s.song), a = useStore(deck, (s) => s.analysis);
+  const time = useRef<HTMLSpanElement>(null), bar = useRef<HTMLElement>(null), held = useRef(false);
+  useTick(() => {
+    const total = deck.get().total, t = controls.position, text = total ? `${clock(t)} / ${clock(total)}` : "";
+    if (time.current && time.current.textContent !== text) time.current.textContent = text;
+    if (bar.current) bar.current.style.transform = `scaleX(${total ? Math.min(1, t / total) : 0})`;
+  });
+  const go = (e: React.PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    controls.seek(((e.clientX - r.left) / r.width) * deck.get().total);
   };
-  const jumps = a ? moments(a).filter((e) => e.kind === "drop").concat(moments(a).filter((e) => e.kind !== "drop")).slice(0, 4).sort((x, y) => x.time - y.time) : [];
+  return (
+    <div className="lcd track" role="slider" tabIndex={0} aria-label="Position in the song" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} aria-valuetext="Arrow keys move one bar"
+      onPointerDown={(e) => {
+        if (!deck.get().total) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        held.current = true;
+        go(e);
+      }}
+      onPointerMove={(e) => held.current && go(e)}
+      onPointerUp={() => (held.current = false)}
+      onPointerCancel={() => (held.current = false)}
+      onKeyDown={(e) => {
+        const dir = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (dir) controls.jumpBars(dir);
+      }}>
+      <span>{song?.title ?? "NO SONG"}</span>
+      <small><em>{[song?.artist, a && `${Math.round(a.grid.bpm)} BPM`, a?.key.camelot].filter(Boolean).join(", ")}</em><span ref={time} /></small>
+      <i ref={bar} />
+    </div>
+  );
+}
+
+/** The screen of a phone goes dark by itself, and takes the music with it. */
+function useAwake(playing: boolean) {
+  useEffect(() => {
+    if (!playing) return;
+    let lock: WakeLockSentinel | null = null, over = false;
+    const hold = async () => {
+      if (document.visibilityState !== "visible") return;
+      controls.player.wake(); // the sound may have been cut while the page was away
+      const l = await navigator.wakeLock?.request("screen").catch(() => null);
+      if (over) void l?.release();
+      else lock = l ?? null;
+    };
+    void hold();
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      over = true;
+      document.removeEventListener("visibilitychange", hold);
+      void lock?.release();
+    };
+  }, [playing]);
+}
+
+/** The deck for a phone. The same machine and the same songs, one panel at a time. Only splitting is left to a computer. */
+export function Pocket({ onLoad }: { onLoad?: () => void }) {
+  const phase = useStore(deck, (s) => s.phase), playing = useStore(deck, (s) => s.playing), ready = useStore(deck, (s) => !!s.song?.duration), known = useStore(deck, (s) => !!s.analysis);
+  const view = useStore(deck, (s) => s.view), fly = useStore(deck, (s) => s.fly), why = useStore(deck, (s) => s.why), clicks = useStore(deck, (s) => s.clicks);
+  const sheet = useStore(deck, (s) => s.drawer), tab = useStore(deck, (s) => s.tab), user = useStore(account, (s) => s.user);
+  const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand);
+  const [panel, setPanel] = useState<(typeof PANELS)[number][0]>("mixer");
+  useAwake(playing);
+  const open = phase === "open" || phase === "cracking", canSplit = phase === "solid" && known;
+  const toggle = (t: Tab) => {
+    controls.sound("slide");
+    deck.set((s) => ({ tab: t, drawer: !(s.drawer && s.tab === t) }));
+  };
   return (
     <main className="table pocket">
       <div className="chassis">
         <header className="plate head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <h1><img src="/hw/badge.webp" alt="Strata" draggable={false} /></h1>
-          <button type="button" className="flatkey" onClick={next}>NEXT SONG</button>
+          <button type="button" className="flatkey sync view" role="switch" aria-checked={view === "section"} onClick={() => {
+            controls.sound("toggle");
+            deck.set({ view: view === "section" ? "deck" : "section", fly: false });
+          }}><i className={`lamp ${view === "section" ? "on" : ""}`} />SECTION</button>
+          <button type="button" className="flatkey sync" aria-expanded={sheet && tab === "account"} onClick={() => toggle("account")}><i className={`lamp ${user ? "on" : ""}`} />{user ? "SYNC" : "SIGN IN"}</button>
         </header>
-        <div className="lcd track"><span>{song?.title ?? "NO SONG"}</span><small>{song?.artist}{a ? `, ${Math.round(a.grid.bpm)} BPM, ${a.key.camelot}` : ""}</small></div>
+        <Track />
         <div className="screen">
           <Screen />
           <span className="glare" aria-hidden />
           <span className="bezel" aria-hidden />
         </div>
-        <div className="plate keysplate">
-          <div className="row">
-            <Key size="split" tone="lit" lit={phase === "solid" && !!a} className={phase === "solid" && a ? "calling" : ""} disabled={!(phase === "open" || (phase === "solid" && a))} onClick={() => (open ? controls.close() : controls.crack())}>{open ? "CLOSE" : "SPLIT"}</Key>
-            <Key size="tr" tone="green" lit={playing} disabled={!ready} aria-pressed={playing} aria-label={playing ? "Pause" : "Play"} onClick={() => controls.toggle()}>
-              <svg viewBox="0 0 30 14" aria-hidden><path d="M2 1.5v11l10-5.5zM18 1.5h3.4v11H18zM24.6 1.5H28v11h-3.4z" /></svg>
-            </Key>
+        <div className="plate panel">
+          <div className="banks panels" role="tablist" aria-label="Panel">
+            {PANELS.map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={panel === id} onClick={() => {
+              controls.sound("detent");
+              setPanel(id);
+            }}><i className={`lamp ${panel === id ? "on" : ""}`} />{name}</button>)}
           </div>
-          <div className="row solos" role="group" aria-label="Solo a layer">
-            {LAYERS.map((s) => <Key key={s} size="s" tone={s} lit={strips[s].solo} disabled={!open} aria-pressed={strips[s].solo} aria-label={`Solo ${s}`} onClick={() => controls.solo(s)}><b>{s.toUpperCase()}</b></Key>)}
-          </div>
-          <div className="row" role="group" aria-label="Jump to a moment">
-            {jumps.map((e) => {
-              const [top, sub] = padLabel(e);
-              return <Key key={e.time} size="pad" tone="dim" lit={e.kind === "drop"} disabled={!ready} onClick={() => controls.seek(Math.max(0, e.time - (e.kind === "drop" && a ? (2 * 60 * a.grid.beatsPerBar) / a.grid.bpm : 0)))}><b>{top}</b><small>{sub}</small></Key>;
-            })}
-          </div>
-          <p>Splitting your own song needs a computer.</p>
+          {panel === "mixer" && <div className="strips">{LAYERS.map((s, i) => <Strip key={s} stem={s} index={i + 1} />)}</div>}
+          {panel === "pads" && <Pads />}
+          {panel === "jog" && (
+            <div className="wheel">
+              <Jog />
+              <div className="slides">
+                <Slide on={fly} onChange={(v) => deck.set({ fly: v, ...(v ? { view: "deck" } : {}) })}>FLY</Slide>
+                <Slide on={why} onChange={(v) => deck.set({ why: v })}>WHY IT HITS</Slide>
+                <Slide on={clicks} onChange={(v) => deck.set({ clicks: v })}>CLICKS</Slide>
+              </div>
+            </div>
+          )}
         </div>
+        <div className="plate play">
+          <Key size="split" tone="lit" lit={canSplit} className={canSplit ? "calling" : ""} disabled={!(canSplit || phase === "open")} onClick={() => (open ? controls.close() : controls.crack())}>{open ? "CLOSE" : "SPLIT"}</Key>
+          <Key size="tr" tone="amber" lit={!playing && ready} disabled={!ready} onClick={() => controls.cueKey()}>CUE</Key>
+          <Key size="tr" tone="green" lit={playing} disabled={!ready} aria-pressed={playing} aria-label={playing ? "Pause" : "Play"} onClick={() => controls.toggle()}>
+            <svg viewBox="0 0 30 14" aria-hidden><path d="M2 1.5v11l10-5.5zM18 1.5h3.4v11H18zM24.6 1.5H28v11h-3.4z" /></svg>
+          </Key>
+        </div>
+        <section className={`sheet ${sheet ? "open" : ""}`} aria-label="Tray">
+          <div className="leaf" inert={!sheet}>
+            <h2>{tab === "account" ? "ACCOUNT" : (SHEETS.find(([t]) => t === tab)?.[1] ?? "")}
+              <button type="button" className="flatkey" onClick={() => toggle(tab)}>CLOSE</button></h2>
+            <div className="scroll" key={tab}>
+              {tab === "crate" && <CrateTray onLoad={onLoad} open={sheet} />}
+              {tab === "match" && <MatchTray open={sheet} />}
+              {tab === "stack" && guest && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })}>MIXER MOVES SONG 2</Slide>}
+              {tab === "stack" && <StackTray open={sheet} />}
+              {tab === "tune" && <TuneTray />}
+              {tab === "export" && <ExportTray />}
+              {tab === "account" && <AccountTray />}
+            </div>
+          </div>
+        </section>
+        <nav className="dock" aria-label="Trays">
+          {SHEETS.map(([t, name]) => <button key={t} type="button" className="flatkey" aria-expanded={sheet && tab === t} onClick={() => toggle(t)}><i className={`lamp ${sheet && tab === t ? "on" : ""}`} />{name}</button>)}
+        </nav>
       </div>
     </main>
   );

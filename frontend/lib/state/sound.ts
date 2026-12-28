@@ -3,6 +3,7 @@
  * Sending happens by itself, one song at a time. Fetching happens when a song is opened. Only accounts that were given room
  * on the server send anything: see supabase/sound.sql.
  */
+import { decode } from "../audio/decode.ts";
 import { toPcm } from "../audio/protocol.ts";
 import { STEMS, type Stem } from "../engine/types.ts";
 import type { KeyValue, User } from "../sync/types.ts";
@@ -169,11 +170,11 @@ export async function fetchSound(id: string, ctx: BaseAudioContext, on: { progre
   if (signal.aborted) return;
   on.start(parcel);
   for (const s of STEMS) {
-    const b = await ctx.decodeAudioData(parcel.layers[s].buffer);
+    const sides = await decode(ctx, parcel.layers[s].buffer);
     if (signal.aborted) return;
-    on.layer(s, [0, 1].map((c) => {
+    on.layer(s, sides.map((side) => {
       const out = new Int16Array(parcel.frames); // the codec may add or drop a few frames at the end
-      out.set(toPcm(b.getChannelData(Math.min(c, b.numberOfChannels - 1)).subarray(0, parcel.frames)));
+      out.set(toPcm(side.subarray(0, parcel.frames)));
       return out;
     }) as [Int16Array, Int16Array]);
   }
