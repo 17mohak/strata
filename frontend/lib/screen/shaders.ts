@@ -27,6 +27,7 @@ const common = /* glsl */ `
 uniform sampler2D uMarks, uClash;
 uniform float uT0, uT1, uPlay, uFine, uSolid, uTime, uSplit, uTotal;
 uniform float uGlass;     // 0 rock, 1 glass
+uniform float uLane;      // 0 layers lie on top of each other, 1 side by side as lanes
 uniform vec4 uBoth;       // how audible a layer is in both songs at once
 /** Clash of the masked layer at a time, 0 when either side is faded out. */
 float clashAt(float t, vec4 mask) { return dot(texture2D(uClash, vec2(t / uTotal, .5)) * uBoth, mask); }
@@ -35,7 +36,7 @@ ${ground("")}`;
 export const slabVertex = /* glsl */ `
 ${common}
 uniform vec4 uMask;
-uniform float uLen, uDepth, uBase, uThick, uRelief, uIndex, uShake, uFrom, uTo, uSlide;
+uniform float uLen, uDepth, uBase, uThick, uRelief, uIndex, uShake, uFrom, uTo, uSlide, uFlip;
 attribute float kind;      // 0 top, 1 front face, 2 far cap, 3 near cap
 varying vec3 vNormal2, vWorld;
 varying float vT, vV, vH, vKind, vLoud;
@@ -46,7 +47,11 @@ float lift(float t, float v) {
   float near = exp(-abs(t - uPlay) * mix(.10, .9, uFine));
   h *= 1. + dot(uLive, uMask) * near * 1.1;
   float grey = 0.;
-  if (uSolid > .001) grey = pow(bandAt(t, v, vec4(.25)), 1.5) * .8 * step(uIndex, .5);
+  if (uSolid > .001) {
+    // unsplit, four lanes are one road with one ridge across it
+    float across = mix(v, (uIndex + .5 + (.5 - v) * uFlip) / 4., uLane);
+    grey = pow(bandAt(t, across, vec4(.25)), 1.5) * .8 * max(uLane, step(uIndex, .5));
+  }
   float own = h * uRelief * (.12 + .88 * dot(uGain, uMask));
   return mix(own, grey * uRelief, uSolid) * (1. - uGlass);   // glass is flat, the sound is engraved in it
 }
@@ -78,6 +83,7 @@ void main() {
     z += (1. - uGlass) * (kind < 1.5 ? (rough * .035 + rag * .13 * (1. - v)) : 0.);
     n = kind < 1.5 ? normalize(vec3(cos(t * 3.1 + v * 9.) * .16 * (1. - uGlass), .05, 1.)) : vec3(kind > 2.5 ? -1. : 1., 0., 0.);
   }
+  z *= uFlip; n.z *= uFlip;
   vT = t; vV = v; vH = h; vKind = kind; vNormal2 = n;
   vLoud = loudAt(t, uMask);
   vec4 w = modelMatrix * vec4(x, y, z, 1.);
@@ -98,7 +104,9 @@ void main() {
   if (vT < uFrom - .001 || vT > uTo + .001) discard;
   float gain = dot(uGain, uMask), live = dot(uLive, uMask);
   vec3 n = normalize(vNormal2);
-  vec2 ruv = vKind < .5 ? vec2(vWorld.x * .16, vWorld.z * .22) : vec2(vWorld.x * .16 + vWorld.z * .1, vWorld.y * .34 + uIndex * .37 * (1. - uSolid));
+  // on lanes the stone travels with the song
+  float along = mix(vWorld.x, vT / (uT1 - uT0) * uLen, uLane);
+  vec2 ruv = vKind < .5 ? vec2(along * .16, vWorld.z * .22) : vec2(along * .16 + vWorld.z * .1, vWorld.y * .34 + uIndex * .37 * (1. - uSolid));
   float rock = texture2D(uRock, ruv).r;
   float fine = texture2D(uRock, ruv * 3.7).r;
   float stone = mix(rock, fine, .4);
@@ -124,6 +132,7 @@ void main() {
   if (vKind > .5) glow += uColour * smoothstep(.92, 1., vV) * (.10 + vLoud * 1.1) * (.35 + .75 * past + near * live * 2.);
   // pale layers would burn out long before dark ones; give each the same headroom
   glow *= min(1., .58 / max(.2, dot(uColour, vec3(.3, .55, .15))));
+  glow *= mix(1., .5, uLane);   // from this close the same light would burn out
   col += glow * gain * (1. - uSolid);
 
   float alpha = 1.;
@@ -170,7 +179,7 @@ void main() {
   vec4 m = texture2D(uMarks, vec2(vT / uDur, .5));
   if (vKind < .5) col = mix(col, vec3(.85, .8, .72) * .55, m.r * .55 * (1. - uSolid));
   else col = mix(col, vec3(.02), m.r * .8 * (1. - uSolid));
-  col += vec3(.5, .46, .4) * m.g * .10 * uFine * (1. - uSolid);
+  col += vec3(.5, .46, .4) * m.g * .10 * uFine * (1. - uSolid) * (1. + 2.4 * uLane * step(vKind, .5));
 
   // fissures between the layers, running outwards from the playhead just before the break
   if (uCrack > 0. && vKind > .5) {
@@ -181,6 +190,15 @@ void main() {
     line = max(line, twig * smoothstep(.62, .1, vV) * .7);
     float reach = smoothstep(0., .12, uCrack * 1.25 - abs(vWorld.x) / (uLen * .5));
     float hot = line * reach * uCrack;
+    col += mix(vec3(1., .52, .14), vec3(.7, .92, 1.), uGlass) * hot * 3.2 + vec3(1.) * pow(hot, 3.) * 2.;
+    alpha = max(alpha, hot);
+  }
+  // seen from above, the road breaks along the seams between its lanes
+  if (uCrack > 0. && uLane > .5 && vKind < .5) {
+    float jag = (texture2D(uRock, vec2(vWorld.x * .21, uIndex * .3)).r - .5) * .16;
+    float seam = min(uIndex > .5 && uIndex < 2.5 ? min(vV, 1. - vV) : vV, 1.);
+    if (uIndex > .5) seam = min(seam, 1. - vV);
+    float hot = smoothstep(.05, 0., abs(seam - max(0., jag))) * smoothstep(0., .15, uCrack * 1.3 - abs(vT - uPlay) / (uT1 - uT0)) * uCrack;
     col += mix(vec3(1., .52, .14), vec3(.7, .92, 1.), uGlass) * hot * 3.2 + vec3(1.) * pow(hot, 3.) * 2.;
     alpha = max(alpha, hot);
   }
@@ -218,7 +236,7 @@ void main() {
 }`;
 
 export const shardVertex = /* glsl */ `
-uniform float uAge, uSpread;
+uniform float uAge, uSpread, uLane, uPitch, uHere;
 attribute vec3 origin, velocity, axis;
 attribute float size, delay;
 varying float vHot;
@@ -231,7 +249,8 @@ void main() {
   float a = max(0., uAge - delay);
   float grow = smoothstep(0., .04, a) * (1. - smoothstep(1.3, 2.3, a));
   mat3 r = turn(normalize(axis), sin(a * length(velocity) * 1.7), cos(a * length(velocity) * 1.7));
-  vec3 p = origin + velocity * (1. - exp(-a * 1.5)) / 1.5 - vec3(0., 2.6, 0.) * a * a * .5;
+  vec3 from = mix(origin, vec3(uHere + (origin.x + 20.) * .5, .3, sign(origin.y) * uPitch), uLane), way = mix(velocity, vec3(velocity.x, abs(velocity.z) + .8, velocity.y), uLane);
+  vec3 p = from + way * (1. - exp(-a * 1.5)) / 1.5 - vec3(0., 2.6, 0.) * a * a * .5;
   vN = r * normal;
   vHot = exp(-a * 3.2);
   gl_Position = projectionMatrix * viewMatrix * vec4(p + r * position * size * grow, 1.);

@@ -96,7 +96,15 @@ async function use() {
   await p.touchscreen.touchStart(jx, jy - r); for (let k = 1; k <= 24; k++) { await p.touchscreen.touchMove(jx + r * Math.sin(k / 8), jy - r * Math.cos(k / 8)); await wait(16); } await p.touchscreen.touchEnd(); await wait(900);
   const moved = (await state(p, "c.position")) - before; check("the jog wheel turns the song", moved > 0.2 && moved < 4, `${moved.toFixed(2)} s`);
   const cdp = await p.createCDPSession(), [sx, sy] = await at(p, ".glass-inner"), two = (type, d) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: sx - d, y: sy, id: 0 }, { x: sx + d, y: sy, id: 1 }] });
-  const far = await p.evaluate(() => window.stage.orbit.dist); await two("touchStart", 30); for (let d = 35; d <= 75; d += 10) await two("touchMove", d); await two("touchEnd"); const near = await p.evaluate(() => window.stage.orbit.dist);
+  const far = await p.evaluate(() => window.stage.bars); await two("touchStart", 30); for (let d = 35; d <= 75; d += 10) await two("touchMove", d); await two("touchEnd"); const near = await p.evaluate(() => window.stage.bars);
+  await tap(p, ".play .key-tr:last-child"); await wait(200); // stand still
+  if (await state(p, "d.playing")) await tap(p, ".play .key-tr:last-child");
+  await p.evaluate(() => window.strata.controls.seek(60)); await wait(300);
+  const [, , , gy, , gh] = await at(p, ".glass-inner"), reach = await p.evaluate(() => window.stage.reach);
+  await p.touchscreen.touchStart(sx, gy + gh * 0.2); for (let k = 1; k <= 10; k++) { await p.touchscreen.touchMove(sx, gy + gh * (0.2 + 0.05 * k)); await wait(16); } await p.touchscreen.touchEnd(); await wait(250);
+  const pulled = (await state(p, "c.position")) - 60; check("a finger pulls the road along", Math.abs(pulled - reach * 0.4) < 0.15, `${pulled.toFixed(2)} of ${(reach * 0.4).toFixed(2)} s`);
+  await p.touchscreen.tap(sx, gy + gh * 0.6); await wait(500); const [, , , , , tall] = await at(p, ".glass-inner"); check("a tap makes the picture bigger", tall > gh * 1.5, `${Math.round(gh)} to ${Math.round(tall)} px`); (await faults(p)).forEach((f) => check("big", false, f)); await shot(p, "big");
+  await p.touchscreen.tap(sx, gy + gh * 0.6); await wait(500); check("and another brings the mixer back", !!(await at(p, ".jog")));
   check("a pinch zooms in", near < far * 0.75, `${far.toFixed(2)} to ${near.toFixed(2)}`);
   await tap(p, ".head .view"); await wait(900); check("SECTION", (await state(p, "d.view")) === "section"); await shot(p, "section");
   await tap(p, ".head .sync:not(.view)"); await wait(450); await shot(p, "account"); await tap(p, ".account .go", "SIGN OUT");

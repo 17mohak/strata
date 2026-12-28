@@ -18,6 +18,8 @@ import { COLOUR, LAYERS } from "./palette.ts";
 import * as S from "./shaders.ts";
 
 const LEN = 40, DEPTH = 5.8, THICK = 0.86;
+/** lanes: how much of the road lies behind the playhead, and how much of that is in the picture */
+const BEHIND = 0.11, SEEN = 0.075;
 
 /** Critically damped follow: no overshoot, same feel at any frame rate. */
 class Spring {
@@ -44,7 +46,9 @@ export interface View {
   section: number;
   open: number;
   fly: number;
-  /** screen position of a layer's front edge at a time, in CSS pixels, or null when out of sight */
+  /** true when the layers run towards the viewer side by side, as on a phone */
+  lanes: boolean;
+  /** screen position of a layer's front edge at a time (on lanes: of its middle, or of the whole road for layer -1), in CSS pixels, or null when out of sight */
   project(t: number, layer: number, lift?: number, back?: boolean, guest?: boolean): { x: number; y: number; near: number } | null;
 }
 
@@ -89,6 +93,11 @@ export class Stage {
   private gain = LAYERS.map(() => new Spring(1));
   private live = new Float32Array(4);
   private kick = 0;
+  /** Four lanes above four faders, instead of a block seen from the side. */
+  lanes = false;
+  /** bars ahead on lanes; two fingers change it */
+  private bars = 8;
+  private road = 1;
   private orbit = { yaw: 0, pitch: 0, dist: 1, vy: 0, vp: 0, held: false };
   private reduced: MediaQueryList;
   private observer: ResizeObserver;
@@ -119,7 +128,7 @@ export class Stage {
     rock.generateMipmaps = true;
     this.shared = {
       uBands: { value: this.tex.bands }, uBandsLow: { value: this.tex.bandsLow }, uLevel: { value: this.tex.level }, uMarks: { value: this.tex.marks },
-      uDur: { value: 1 }, uT0: { value: 0 }, uT1: { value: 1 }, uPlay: { value: 0 }, uFine: { value: 0 }, uSolid: { value: 1 }, uTime: { value: 0 }, uSplit: { value: 0 }, uGlass: { value: 0 },
+      uDur: { value: 1 }, uT0: { value: 0 }, uT1: { value: 1 }, uPlay: { value: 0 }, uFine: { value: 0 }, uSolid: { value: 1 }, uTime: { value: 0 }, uSplit: { value: 0 }, uGlass: { value: 0 }, uLane: { value: 0 },
       uGain: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() },
       uFrom: { value: 0 }, uTo: { value: 1 }, uSlide: { value: 0 }, uGuest: { value: 0 }, uFog: { value: 1 }, uTotal: { value: 1 }, uClash: { value: clashTexture([], 1) }, uBoth: { value: new THREE.Vector4(0, 0, 0, 0) },
       uRock: { value: rock }, uLen: { value: LEN }, uDepth: { value: DEPTH }, uThick: { value: THICK }, uCrack: { value: 0 }, uShake: { value: 0 },
@@ -137,7 +146,7 @@ export class Stage {
         uniforms: {
           ...shared,
           uMask: { value: new THREE.Vector4(+(i === 0), +(i === 1), +(i === 2), +(i === 3)) },
-          uColour: { value: new THREE.Color(COLOUR[s]) }, uIndex: { value: i }, uBase: { value: 0 }, uRelief: { value: 1.5 },
+          uColour: { value: new THREE.Color(COLOUR[s]) }, uIndex: { value: i }, uBase: { value: 0 }, uRelief: { value: 1.5 }, uFlip: { value: 1 },
         },
       });
       const mesh = new THREE.Mesh(geometry, material);
@@ -157,7 +166,7 @@ export class Stage {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
-    this.view = { t0: 0, t1: 1, play: 0, stack: 0, section: 0, open: 0, fly: 0, project: (t, l, lift, back, guest) => this.project(t, l, lift, back, guest) };
+    this.view = { t0: 0, t1: 1, play: 0, stack: 0, section: 0, open: 0, fly: 0, lanes: false, project: (t, l, lift, back, guest) => this.project(t, l, lift, back, guest) };
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
     this.resize();
@@ -185,9 +194,15 @@ export class Stage {
     this.orbit.held = false;
   }
   dolly(delta: number) {
+    if (this.view.lanes) return void (this.bars = Math.max(3, Math.min(24, this.bars * Math.exp(delta * 0.0012))));
     this.orbit.dist = Math.max(0.45, Math.min(1.5, this.orbit.dist * Math.exp(delta * 0.0012)));
   }
+  /** Seconds of music between the top and the bottom of the picture, for dragging the road by hand. */
+  get reach() {
+    return this.view.t1 - this.view.play;
+  }
   home() {
+    this.bars = 8;
     Object.assign(this.orbit, { yaw: 0, pitch: 0, dist: 1, vy: 0, vp: 0 });
   }
 
@@ -330,10 +345,16 @@ export class Stage {
 
     // --- window of time on screen
     const flyWindow: [number, number] = [play - 5, play + 21];
-    const deckT0 = flyWindow[0] * fly, deckT1 = dur + (flyWindow[1] - dur) * fly;
-    const t0 = this.zoom0.to(deckT0, dt, fly > 0.5 || calm ? 30 : 9);
-    const t1 = this.zoom1.to(deckT1, dt, fly > 0.5 || calm ? 30 : 9);
-    const u = this.shared;
+    const lanes = this.lanes && !this.film, u = this.shared;
+    if (lanes !== this.view.lanes) this.cut();
+    this.view.lanes = lanes;
+    u.uLane.value = +lanes;
+    this.road = lanes ? Math.max(1, Math.min(2.4, 1.9 / this.camera.aspect)) : 1; // a tall picture sees further
+    const beat = s.analysis?.grid, bar = beat ? (60 * beat.beatsPerBar) / beat.bpm : 2, ahead = Math.max(5, Math.min(60, bar * this.bars)) * this.road;
+    const total = ahead / (1 - BEHIND);
+    const deckT0 = lanes ? play - total * BEHIND : flyWindow[0] * fly, deckT1 = lanes ? play + ahead : dur + (flyWindow[1] - dur) * fly;
+    const t0 = this.zoom0.to(deckT0, dt, lanes || fly > 0.5 || calm ? 30 : 9);
+    const t1 = this.zoom1.to(deckT1, dt, lanes || fly > 0.5 || calm ? 30 : 9);
     u.uT0.value = t0;
     u.uT1.value = t1;
     u.uPlay.value = play;
@@ -346,7 +367,9 @@ export class Stage {
     // --- layers
     const depthPulse = calm ? 0 : this.kick * 0.05;
     const gap = THICK + open * (1 - section) * (1.95 + depthPulse + stacked * 1.15);
-    const bases = LAYERS.map((_, i) => (1.5 - i) * gap);
+    const bases = LAYERS.map((_, i) => (lanes ? 0 : (1.5 - i) * gap));
+    // side by side: one road until the split, then a gap opens between the lanes
+    const pitch = DEPTH + (lanes ? open * 0.75 : 0), lane = (i: number) => (lanes ? (i - 1.5) * pitch : 0), share = lanes ? 1 - 0.52 * stacked : 1;
     const glass = (this.shared.uGlass.value = this.glass.to(s.look === "glass" ? 1 : 0, dt, calm ? 14 : 5)), clear = glass > 0.01;
     if (clear !== this.clear) {
       this.clear = clear;
@@ -361,16 +384,23 @@ export class Stage {
     [this.slabs2, this.slabs].forEach((set, k) => set.forEach((m, i) => (m.renderOrder = clear ? (above ? 3 - i : i) * 2 + k : 0)));
     this.slabs.forEach((m, i) => {
       m.material.uniforms.uBase.value = bases[i];
-      m.material.uniforms.uRelief.value = 1.25 * (i === 0 ? 1 : 0.35 + 0.65 * open) * (1 - section * 0.6);
+      m.material.uniforms.uRelief.value = lanes ? 1.9 : 1.25 * (i === 0 ? 1 : 0.35 + 0.65 * open) * (1 - section * 0.6);
       const kickOut = calm || !cracking ? 0 : Math.sin(Math.min(1, Math.max(0, age - tension) / 0.9) * Math.PI) * [0.05, -0.035, 0.03, -0.045][i];
-      m.rotation.z = kickOut;
-      m.rotation.x = kickOut * 0.6;
+      m.rotation.z = lanes ? 0 : kickOut;
+      m.rotation.x = kickOut * (lanes ? 1.4 : 0.6);
+      m.position.set(0, lanes ? kickOut * 9 : 0, lane(i) - (lanes ? DEPTH * 0.26 * stacked : 0));
+      m.scale.set(this.road, 1, share);
+      m.material.uniforms.uFlip.value = lanes && i > 1 ? -1 : 1;
       m.visible = section < 0.995;
     });
     const span2 = (slide / Math.max(1, span)) * LEN;
     this.slabs2.forEach((m, i) => {
-      m.material.uniforms.uBase.value = bases[i] - (gap - THICK) * 0.6 - THICK * 0.42;
-      m.material.uniforms.uRelief.value = 0.95 * stacked;
+      m.material.uniforms.uBase.value = lanes ? 0 : bases[i] - (gap - THICK) * 0.6 - THICK * 0.42;
+      m.material.uniforms.uRelief.value = (lanes ? 1.7 : 0.95) * stacked;
+      // two songs share each lane, the second one on the right
+      m.position.z = lane(i) + (lanes ? DEPTH * 0.26 : 0);
+      m.scale.set(this.road, 1, lanes ? 0.48 : 1);
+      m.material.uniforms.uFlip.value = lanes && i > 1 ? -1 : 1;
       m.visible = stacked > 0.01 && section < 0.995;
     });
     this.shared.uTo.value = s.song?.duration || 1;
@@ -378,10 +408,14 @@ export class Stage {
     for (const g of this.gates) {
       g.material.uniforms.uLow.value = bases[3] - THICK * 0.5;
       g.material.uniforms.uHigh.value = bases[0] + THICK * 0.5 + 1.5;
+      g.scale.set(this.road, 1, lanes ? (3 * pitch + DEPTH) / DEPTH : 1);
       g.material.uniforms.uShow.value = open * (1 - section) * 0.9;
       g.visible = open > 0.01 && section < 0.99;
     }
     this.shards.material.uniforms.uAge.value = calm ? 99 : age - tension;
+    this.shards.material.uniforms.uLane.value = +lanes;
+    this.shards.material.uniforms.uPitch.value = pitch;
+    this.shards.material.uniforms.uHere.value = LEN * this.road * (BEHIND - 0.5);
     this.shards.visible = !calm && age > tension && age < tension + 2.6;
     const mote = this.motes.material.uniforms;
     mote.uTime.value = this.time;
@@ -389,8 +423,9 @@ export class Stage {
     mote.uBurst.value = calm ? 0 : age > tension && age < 6 ? (1 - Math.exp(-(age - tension) * 2.2)) * Math.exp(-(age - tension) * 0.7) : 0;
     this.motes.visible = section < 0.9;
 
-    this.aim(dt, { stacked, open, fly, section, play, t0, t1, bases, calm, age: age - tension, drop: this.inDrop(play) });
-    this.bloom.strength = 0.42 + this.kick * 0.18 + (age > tension && age < tension + 0.5 && !calm ? 1.6 * Math.exp(-(age - tension) * 7) : 0);
+    if (lanes) this.aimLanes(dt, 3 * pitch + DEPTH, calm, age - tension, this.inDrop(play));
+    else this.aim(dt, { stacked, open, fly, section, play, t0, t1, bases, calm, age: age - tension, drop: this.inDrop(play) });
+    this.bloom.strength = (lanes ? 0.26 : 0.42) + this.kick * 0.18 + (age > tension && age < tension + 0.5 && !calm ? 1.6 * Math.exp(-(age - tension) * 7) : 0);
     // the close-up covers all of this, so the graphics chip can rest under it
     if (section < 0.995) this.composer.render(dt);
 
@@ -399,6 +434,35 @@ export class Stage {
     for (const f of this.taps) f();
     this.cost += (performance.now() - begun - this.cost) * 0.05;
   };
+
+  /** Forget where the camera came from, for a change of view that is not a movement. */
+  private cut() {
+    this.zoom0.v = this.zoom1.v = 0;
+    this.home();
+    this.fresh = true;
+  }
+  private fresh = false;
+
+  /** Behind the playhead, looking down the road, tilted so that the road fills the bottom edge and ends just below the top one. */
+  private aimLanes(dt: number, width: number, calm: boolean, age: number, drop: boolean) {
+    const fov = 44, half = (fov / 2) * (Math.PI / 180), len = LEN * this.road, here = len * (BEHIND - 0.5), near = here - len * SEEN, far = len / 2;
+    let tilt = 0.6, high = 10, back = 5;
+    for (let i = 0; i < 8; i++) {
+      high = ((width / 2) * 0.985 * Math.sin(tilt + half)) / (Math.sin(half) * this.camera.aspect);
+      back = high / Math.tan(tilt + half);
+      tilt = Math.atan2(high, back + far - near) + Math.atan(0.7 * Math.tan(half));
+    }
+    this.shared.uFog.value = 0.92 * Math.min(1, 34 / Math.hypot(high, back + len * 0.7));
+    const x = near - back, eye = [x, high + THICK / 2, 0], look = [x + Math.cos(tilt) * 10, high + THICK / 2 - Math.sin(tilt) * 10, 0];
+    const speed = calm || this.fresh ? 400 : 9, e = this.eye.map((sp, i) => sp.to(eye[i], dt, speed)), l = this.look.map((sp, i) => sp.to(look[i], dt, speed));
+    this.fresh = false;
+    const quake = !calm && age > 0 && age < 1.4 ? Math.exp(-age * 4.2) * 0.5 : 0, bump = !calm && deck.get().playing ? this.kick ** 3 * (drop ? 0.09 : 0.02) : 0;
+    const sz = (Math.sin(this.time * 91) + Math.sin(this.time * 57)) * 0.5 * quake, sy = Math.sin(this.time * 103) * quake - bump;
+    this.camera.position.set(e[0], e[1] + sy, e[2] + sz);
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(l[0], l[1] + sy * 0.6, l[2] + sz * 0.4);
+  }
 
   private inDrop(t: number) {
     const a = deck.get().analysis;
@@ -453,8 +517,8 @@ export class Stage {
   private project(t: number, layer: number, lift = 0, back = false, guest = false) {
     const { t0, t1 } = this.view;
     if (t < t0 - 0.01 || t > t1 + 0.01) return null;
-    const base = (guest ? this.slabs2 : this.slabs)[layer].material.uniforms.uBase.value as number;
-    this.point.set(((t - (t0 + t1) / 2) / (t1 - t0)) * LEN, base + THICK * 0.5 + lift, back ? -DEPTH / 2 : DEPTH / 2);
+    const slab = (guest ? this.slabs2 : this.slabs)[Math.max(0, layer)], base = slab.material.uniforms.uBase.value as number, lanes = this.view.lanes;
+    this.point.set(((t - (t0 + t1) / 2) / (t1 - t0)) * LEN * this.road, base + THICK * 0.5 + lift, lanes ? (layer < 0 ? 0 : slab.position.z) : back ? -DEPTH / 2 : DEPTH / 2);
     const near = this.point.distanceTo(this.camera.position);
     this.point.project(this.camera);
     if (this.point.z > 1 || Math.abs(this.point.x) > 1.15 || Math.abs(this.point.y) > 1.2) return null;
@@ -508,7 +572,7 @@ function shards() {
   add("size", size, 1);
   add("delay", delay, 1);
   g.instanceCount = N;
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: S.shardVertex, fragmentShader: S.shardFragment, uniforms: { uAge: { value: 99 }, uSpread: { value: 1 } } }));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: S.shardVertex, fragmentShader: S.shardFragment, uniforms: { uAge: { value: 99 }, uSpread: { value: 1 }, uLane: { value: 0 }, uPitch: { value: DEPTH }, uHere: { value: 0 } } }));
   m.frustumCulled = false;
   return m;
 }

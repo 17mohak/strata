@@ -12,7 +12,7 @@ import { setRecordSource } from "@/lib/work/record";
 import { mono } from "./Jog";
 
 /** The glass. Holds the WebGL stage, the text overlay, and every gesture made on the picture. */
-export function Screen() {
+export function Screen({ lanes = false, names = false, onTap }: { /** four lanes above four faders, for an upright phone */ lanes?: boolean; names?: boolean; onTap?: () => void } = {}) {
   const host = useRef<HTMLDivElement>(null), gl = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage | Flat | null>(null), overlay = useRef<Overlay | null>(null);
   const [failed, setFailed] = useState(false);
@@ -21,6 +21,13 @@ export function Screen() {
   const view = useStore(deck, (s) => s.view), phase = useStore(deck, (s) => s.phase), song = useStore(deck, (s) => s.song);
   const why = useStore(deck, (s) => s.why), work = useStore(deck, (s) => s.work), notice = useStore(deck, (s) => s.notice), ask = useStore(deck, (s) => s.ask);
   const look = useStore(deck, (s) => s.look), demo = song?.demo;
+
+  const form = useRef({ lanes, names });
+  useEffect(() => {
+    form.current = { lanes, names };
+    if (stage.current) stage.current.lanes = lanes;
+    if (overlay.current) overlay.current.names = names;
+  }, [lanes, names]);
 
   useEffect(() => {
     try {
@@ -47,6 +54,8 @@ export function Screen() {
         deck.set({ view: "section" });
       }
       stage.current = st;
+      st.lanes = form.current.lanes;
+      overlay.current!.names = form.current.names;
       if (showFps) Object.assign(window, { stage: st, strata: { controls, deck } }); // handles for testing by hand
       st.onFrame = (v) => {
         overlay.current!.draw(v);
@@ -98,12 +107,12 @@ export function Screen() {
     fingers.current.delete(id);
     pinch.current = 0;
   };
-  const press = useRef<{ x: number; y: number; t: number; strip: boolean; moved: boolean } | null>(null);
+  const press = useRef<{ x: number; y: number; t: number; strip: boolean; moved: boolean; from: number } | null>(null);
 
   return (
     <div
       ref={host}
-      className={`glass-inner view-${view}`}
+      className={`glass-inner view-${view} ${lanes ? "lanes" : ""}`}
       onPointerDown={(e) => {
         if (!stage.current || !song?.duration || e.button !== 0 || (e.target as HTMLElement).closest("a,button")) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -117,7 +126,7 @@ export function Screen() {
           return;
         }
         const at = spot(e);
-        press.current = { x: e.clientX, y: e.clientY, t: at.time, strip: view === "section" && at.strip, moved: false };
+        press.current = { x: e.clientX, y: e.clientY, t: at.time, strip: view === "section" && at.strip, moved: false, from: controls.position };
         if (view === "deck") stage.current.grab();
         else if (at.strip) controls.seek(at.time);
       }}
@@ -135,6 +144,11 @@ export function Screen() {
         if (!p) return;
         if (p.strip) return controls.seek(((e.clientX - host.current!.getBoundingClientRect().left) / host.current!.clientWidth) * deck.get().total);
         if (Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 5) p.moved = true;
+        if (view === "deck" && lanes) {
+          // the road is pulled along by the finger
+          if (p.moved) controls.seek(Math.max(0, p.from + ((e.clientY - p.y) / host.current!.clientHeight) * st.reach * 0.8));
+          return;
+        }
         if (view === "deck") return st.drag(e.clientX - (was?.x ?? e.clientX), e.clientY - (was?.y ?? e.clientY));
         const g = deck.get().analysis?.grid;
         if (p.moved && g) {
@@ -157,6 +171,7 @@ export function Screen() {
           controls.setLoop({ bar: i, bars: nearestBar(g, o.drag.b) - i });
           o.select(null);
         } else if (!p.moved && view === "section") controls.seek(p.t);
+        else if (!p.moved) onTap?.();
       }}
       onPointerCancel={(e) => {
         lift(e.pointerId);
@@ -192,7 +207,7 @@ export function Screen() {
           {why && whyLine(event) && <span>{whyLine(event)}</span>}
         </div>
       )}
-      {view === "deck" && !failed && song && (
+      {view === "deck" && !failed && song && !lanes && (
         <div className="look" role="radiogroup" aria-label="What the layers are made of">
           {(["rock", "glass"] as const).map((l) => <button key={l} type="button" role="radio" aria-checked={look === l} onClick={() => {
             controls.sound("detent");

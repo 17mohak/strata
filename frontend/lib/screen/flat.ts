@@ -3,10 +3,12 @@ import { controls, deck } from "../state/deck.ts";
 import type { View } from "./stage.ts";
 
 export class Flat {
-  view: View = { t0: 0, t1: 1, play: 0, stack: 0, section: 1, open: 1, fly: 0, project: () => null };
+  view: View = { t0: 0, t1: 1, play: 0, stack: 0, section: 1, open: 1, fly: 0, lanes: false, project: () => null };
   onFrame: (v: View, dt: number) => void = () => {};
   fps = 60;
   cost = 0;
+  lanes = false;
+  reach = 10;
   private raf = 0;
   private last = 0;
 

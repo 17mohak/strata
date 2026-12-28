@@ -8,6 +8,9 @@ const mono = localFont({ src: "./fonts/jetbrains-mono.woff2", variable: "--mono"
 export const metadata: Metadata = {
   metadataBase: new URL("https://strata.mohak.codes"),
   title: "Strata",
+  // the picture for shared links is app/opengraph-image.jpg
+  openGraph: { type: "website", url: "/", siteName: "Strata", title: "Strata", description: "Any song, split into drums, bass, vocals and other, and played like a piece of hardware." },
+  twitter: { card: "summary_large_image" },
   description: "A stem deck in the browser. Drop in a song, crack it into drums, bass, vocals and other, and play it like a piece of hardware.",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#120c09" };

@@ -12,6 +12,8 @@ const LABEL: Record<string, string> = { vocals: "VOCALS", other: "OTHER", bass: 
 export class Overlay {
   private g: CanvasRenderingContext2D;
   readonly close = new Closeup();
+  /** on lanes: write the layer names, when no faders below do it */
+  names = false;
   /** fixed size while recording, and how much larger its text is drawn */
   film: { w: number; h: number; text: number } | null = null;
   private readonly canvas: HTMLCanvasElement;
@@ -57,6 +59,7 @@ export class Overlay {
 
   // ------------------------------------------------------------ deck
   private deck(v: View, s: DeckState, w: number, h: number) {
+    if (v.lanes) return this.road(v, s, w, h);
     const { g } = this;
     LAYERS.forEach((name, i) => {
       const t = v.fly > 0.5 ? v.play + 0.6 : Math.max(0, v.t0) + 0.004 * (v.t1 - v.t0);
@@ -89,6 +92,37 @@ export class Overlay {
     }
     g.globalAlpha = alpha;
     if (v.fly > 0.4) this.ahead(v, s, w, alpha * (v.fly - 0.4) / 0.6);
+  }
+
+  /** Lanes: what is coming stands across the road and grows as it comes nearer. */
+  private road(v: View, s: DeckState, w: number, h: number) {
+    const a = s.analysis, { g } = this, alpha = g.globalAlpha;
+    if (this.names) LAYERS.forEach((name, i) => this.text(LABEL[name], ((i + 0.5) * w) / 4, h - 9, "#fff", 10, 700, "center"));
+    if (!a) return;
+    const drops = a.events.filter((e) => e.kind === "drop").map((e) => ({ t: e.time, text: `DROP ${e.index}`, drop: true }));
+    const names = [...drops, ...a.sections.slice(1).filter((x) => !drops.some((d) => Math.abs(d.t - x.start) < 1)).map((x) => ({ t: x.start, text: x.label.toUpperCase(), drop: false }))]
+      .filter((n) => n.t > v.play - 0.1).sort((x, y) => y.t - x.t);
+    for (const n of names) {
+      const p = v.project(n.t, -1, n.drop ? 1.1 : 0.5);
+      if (!p) continue;
+      const k = (n.t - v.play) / (v.t1 - v.play), size = Math.max(10, Math.min(24, 11 + 12 * (1 - k) ** 2)), wide = n.text.length * size * 0.62 + 14;
+      g.globalAlpha = alpha * Math.min(1, (1 - k) * 6, 0.25 + (n.t - v.play + 0.1) * 3);
+      g.fillStyle = n.drop ? "rgba(255,138,31,.94)" : "rgba(8,9,9,.78)";
+      g.beginPath();
+      g.roundRect(p.x - wide / 2, p.y - size * 0.98, wide, size * 1.36, 3);
+      g.fill();
+      g.font = `700 ${size}px ${this.font}`;
+      g.textAlign = "center";
+      g.fillStyle = n.drop ? "#1a0d02" : "#e8e3d8";
+      g.fillText(n.text, p.x, p.y + size * 0.06);
+    }
+    g.globalAlpha = alpha;
+    const next = drops.find((d) => d.t > v.play + 0.05);
+    if (!next) return;
+    const bars = Math.ceil((next.t - v.play) / ((60 * a.grid.beatsPerBar) / a.grid.bpm));
+    if (bars > 16) return;
+    this.text(String(bars), w - 12, 30, AMBER, 24, 700, "right");
+    this.text(`${bars === 1 ? "BAR" : "BARS"} TO ${next.text}`, w - 12, 43, AMBER, 9, 700, "right");
   }
 
   /** In flight: what is coming, counted down in bars. */

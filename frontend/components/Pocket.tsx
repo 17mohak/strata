@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LAYERS } from "@/lib/screen/palette";
 import { account } from "@/lib/state/account";
 import { controls, deck, type Tab } from "@/lib/state/deck";
@@ -14,6 +14,7 @@ import { Key } from "./Key";
 import { MatchTray } from "./MatchTray";
 import { Pads } from "./Pads";
 import { Screen } from "./Screen";
+import { SongMap } from "./SongMap";
 import { StackTray } from "./StackTray";
 import { Strip } from "./Strip";
 import { Slide } from "./Switches";
@@ -23,14 +24,21 @@ import { TuneTray } from "./TuneTray";
 const PANELS = [["mixer", "MIXER"], ["pads", "PADS"], ["jog", "JOG"]] as const;
 const SHEETS: [Tab, string][] = [["crate", "SONGS"], ["match", "MATCH"], ["stack", "STACK"], ["tune", "TUNE"], ["export", "SHARE"]];
 
+/** Held sideways a phone has the wide picture, upright it has four lanes. */
+const SIDEWAYS = "(orientation: landscape) and (max-height: 600px)";
+const turned = (f: () => void) => {
+  const m = matchMedia(SIDEWAYS);
+  m.addEventListener("change", f);
+  return () => m.removeEventListener("change", f);
+};
+
 /** The song, and where in it we are. Slide a finger along it to go somewhere else. */
 function Track() {
   const song = useStore(deck, (s) => s.song), a = useStore(deck, (s) => s.analysis);
-  const time = useRef<HTMLSpanElement>(null), bar = useRef<HTMLElement>(null), held = useRef(false);
+  const time = useRef<HTMLSpanElement>(null), held = useRef(false);
   useTick(() => {
     const total = deck.get().total, t = controls.position, text = total ? `${clock(t)} / ${clock(total)}` : "";
     if (time.current && time.current.textContent !== text) time.current.textContent = text;
-    if (bar.current) bar.current.style.transform = `scaleX(${total ? Math.min(1, t / total) : 0})`;
   });
   const go = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -53,7 +61,7 @@ function Track() {
       }}>
       <span>{song?.title ?? "NO SONG"}</span>
       <small><em>{[song?.artist, a && `${Math.round(a.grid.bpm)} BPM`, a?.key.camelot].filter(Boolean).join(", ")}</em><span ref={time} /></small>
-      <i ref={bar} />
+      <SongMap />
     </div>
   );
 }
@@ -86,6 +94,11 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
   const view = useStore(deck, (s) => s.view), fly = useStore(deck, (s) => s.fly), why = useStore(deck, (s) => s.why), clicks = useStore(deck, (s) => s.clicks);
   const sheet = useStore(deck, (s) => s.drawer), tab = useStore(deck, (s) => s.tab), user = useStore(account, (s) => s.user);
   const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand);
+  const look = useStore(deck, (s) => s.look), sideways = useSyncExternalStore(turned, () => matchMedia(SIDEWAYS).matches, () => false), lanes = !sideways;
+  const [big, setBig] = useState(false), grow = () => {
+    controls.sound("slide");
+    setBig((b) => !b);
+  };
   const [panel, setPanel] = useState<(typeof PANELS)[number][0]>("mixer");
   useAwake(playing);
   const open = phase === "open" || phase === "cracking", canSplit = phase === "solid" && known;
@@ -94,7 +107,7 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
     deck.set((s) => ({ tab: t, drawer: !(s.drawer && s.tab === t) }));
   };
   return (
-    <main className="table pocket">
+    <main className={`table pocket ${big && lanes ? "big" : ""}`}>
       <div className="chassis">
         <header className="plate head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -107,11 +120,14 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
         </header>
         <Track />
         <div className="screen">
-          <Screen />
+          <Screen lanes={lanes} names={big || panel !== "mixer"} onTap={lanes ? grow : undefined} />
+          {lanes && view === "deck" && <button type="button" className="grow" aria-pressed={big} aria-label={big ? "Show the controls again" : "Make the picture bigger"} onClick={grow}>
+            <svg viewBox="0 0 16 16" aria-hidden><path d={big ? "M6 1.5V6H1.5M10 14.5V10h4.5" : "M9.5 2H14v4.5M6.5 14H2V9.5"} /></svg>
+          </button>}
           <span className="glare" aria-hidden />
           <span className="bezel" aria-hidden />
         </div>
-        <div className="plate panel">
+        <div className="plate panel" inert={big && lanes}>
           <div className="banks panels" role="tablist" aria-label="Panel">
             {PANELS.map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={panel === id} onClick={() => {
               controls.sound("detent");
@@ -124,7 +140,8 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
             <div className="wheel">
               <Jog />
               <div className="slides">
-                <Slide on={fly} onChange={(v) => deck.set({ fly: v, ...(v ? { view: "deck" } : {}) })}>FLY</Slide>
+                {!lanes && <Slide on={fly} onChange={(v) => deck.set({ fly: v, ...(v ? { view: "deck" } : {}) })}>FLY</Slide>}
+                {lanes && <Slide on={look === "glass"} onChange={(v) => controls.setLook(v ? "glass" : "rock")}>GLASS</Slide>}
                 <Slide on={why} onChange={(v) => deck.set({ why: v })}>WHY IT HITS</Slide>
                 <Slide on={clicks} onChange={(v) => deck.set({ clicks: v })}>CLICKS</Slide>
               </div>
