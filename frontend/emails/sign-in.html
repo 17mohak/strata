@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Sign in to Strata</title>
+</head>
+<body style="margin:0;padding:0;background-color:#17110d;">
+<div style="display:none;max-height:0;overflow:hidden;color:#17110d;">Your link to the deck. It works once and expires soon.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#17110d" style="background-color:#17110d;">
+<tr><td align="center" style="padding:28px 12px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;border:1px dashed #8a6f42;border-radius:18px;">
+  <tr><td style="padding:7px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#3c4044" style="background-color:#3c4044;background-image:linear-gradient(#5b6066,#3c4044 45%,#2e3135);border:1px solid #000000;border-top-color:#8d9298;border-radius:13px;">
+    <tr><td style="padding:20px 22px 16px;font-family:'Arial Black','Segoe UI Black',Arial,sans-serif;font-size:24px;line-height:28px;font-weight:900;letter-spacing:2px;color:#e4e6e8;">STRATA</td></tr>
+    <tr><td style="padding:0 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#160b04" style="background-color:#160b04;background-image:linear-gradient(#241203,#0e0804);border:2px solid #0b0c0d;border-bottom-color:#6a6f75;border-radius:8px;">
+      <tr><td style="padding:20px 20px 6px;font-family:'Courier New',Courier,monospace;font-size:22px;line-height:28px;font-weight:700;color:#ff8a1f;">Sign in to Strata</td></tr>
+      <tr><td style="padding:0 20px 20px;font-family:'Courier New',Courier,monospace;font-size:15px;line-height:22px;color:#e0964d;">Press the button and the deck opens with your crate, cues and corrections.</td></tr>
+      </table>
+    </td></tr>
+    <tr><td style="padding:16px 16px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td height="7" bgcolor="#e9e4d6" style="height:7px;font-size:0;line-height:0;background-color:#e9e4d6;border-radius:4px 4px 0 0;">&nbsp;</td></tr>
+      <tr><td height="7" bgcolor="#35d49a" style="height:7px;font-size:0;line-height:0;background-color:#35d49a;">&nbsp;</td></tr>
+      <tr><td height="7" bgcolor="#ffc21c" style="height:7px;font-size:0;line-height:0;background-color:#ffc21c;">&nbsp;</td></tr>
+      <tr><td height="7" bgcolor="#ff5a1f" style="height:7px;font-size:0;line-height:0;background-color:#ff5a1f;border-radius:0 0 4px 4px;">&nbsp;</td></tr>
+      </table>
+    </td></tr>
+    <tr><td align="center" style="padding:24px 16px 22px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+      <tr><td align="center" bgcolor="#ff8a1f" style="background-color:#ff8a1f;background-image:linear-gradient(#ffb061,#ff8a1f 49%,#ee7708 50%,#ff8a1f);border:1px solid #000000;border-bottom:4px solid #3a1c02;border-radius:10px;"><a href="{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=email" style="display:block;padding:16px 46px;font-family:'Arial Black','Segoe UI Black',Arial,sans-serif;font-size:18px;line-height:22px;font-weight:900;letter-spacing:1px;color:#160b02;text-decoration:none;">SIGN IN</a></td></tr>
+      </table>
+    </td></tr>
+    <tr><td style="padding:0 22px 22px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#d6d3cb;">The link works once and expires soon. Open it in the browser you use Strata in.<br><br>If you didn't ask to sign in, ignore this email and nothing happens.</td></tr>
+    </table>
+  </td></tr>
+  </table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+  <tr><td style="padding:16px 14px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#b3a898;">Button not working? Copy this address into your browser:<br><span style="color:#ff8a1f;word-break:break-all;">{{ .SiteURL }}/?token_hash={{ .TokenHash }}&amp;type=email</span></td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

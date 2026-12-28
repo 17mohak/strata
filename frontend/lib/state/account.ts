@@ -10,6 +10,7 @@ import { SyncEngine, type SyncStatus } from "../sync/engine.ts";
 import { createStandIn, type StandIn } from "../sync/standin.ts";
 import { createSupabase } from "../sync/supabase.ts";
 import type { KeyValue, Lock, SyncRecord, User } from "../sync/types.ts";
+import { leaveStandIn } from "./movein.ts";
 import { getSong, listCrate, putSong, removeSong, type CrateSong } from "./library.ts";
 import { Store } from "./store.ts";
 
@@ -75,11 +76,14 @@ export function flatRelief(duration: number): Relief {
 
 let engine: SyncEngine | null = null;
 let standIn: StandIn | null = null;
+/** true while signing out or deleting, when nothing may sign back in */
+let leaving = false;
 
 /** Call once in the browser. Returns something to tell the person, if the sign-in link did not work. */
 export async function startAccount(): Promise<string | null> {
   if (engine) return null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_KEY;
+  if (url && key) await (across("strata-sync") ?? ((work) => work()))(() => leaveStandIn(storage)).catch(() => {});
   const far = url && key ? createSupabase({ url, key, session: storage, lock: across("strata-session") }) : (standIn = createStandIn({ session: storage, lock: across("strata-session"), address: location.origin + location.pathname }));
   engine = new SyncEngine({ storage, ...far, lock: across("strata-sync") });
   account.set({ standIn: engine.isStandIn });
@@ -97,8 +101,14 @@ export async function startAccount(): Promise<string | null> {
     history.replaceState(null, "", here);
   }
   account.set({ user: engine.user });
-  const wake = () => document.visibilityState === "visible" && void engine!.sync();
+  // The sign-in link opens in a tab of its own, so a tab that was left waiting looks again when someone comes back to it.
+  const wake = async () => {
+    if (document.visibilityState !== "visible" || leaving) return;
+    if (engine!.user) return void engine!.sync();
+    if (await engine!.open().catch(() => null)) account.set({ user: engine!.user, link: null });
+  };
   document.addEventListener("visibilitychange", wake);
+  window.addEventListener("focus", wake);
   window.addEventListener("online", wake);
   return problem;
 }
@@ -108,12 +118,24 @@ export async function sendLink(email: string) {
   account.set({ link: standIn?.auth.lastLink ?? null });
 }
 export async function signOut() {
-  await engine!.signOut();
-  await forgetVisitors();
+  leaving = true;
+  try {
+    await engine!.signOut();
+    await forgetVisitors();
+  } finally {
+    leaving = false;
+  }
 }
 export async function deleteAccount() {
-  await engine!.deleteAccount();
-  await forgetVisitors();
+  leaving = true;
+  try {
+    await engine!.deleteAccount();
+    await forgetVisitors();
+    // The songs that stay belong to no account now, so they count as made signed out.
+    for (const c of await listCrate()) await mirror(c.id);
+  } finally {
+    leaving = false;
+  }
 }
 export const syncNow = () => engine?.sync();
 
