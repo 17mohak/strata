@@ -85,7 +85,17 @@ second format fails with `FileExistsError`. `Path.replace` does the same on ever
 
 Wired to the crate with the stand-in, and run through in a clean Chrome: asking for a link, opening it, the status line, the
 crate list, signing out, deleting the account after a second press. When someone signs out, songs whose sound is on the device
-stay, entries that only came from the account go. Not tested: two tabs, two devices, Supabase.
+stay, entries that only came from the account go. Not tested: two tabs, two devices.
+
+### Sync with the real Supabase
+
+- `supabase.sql` applied without changes. 15 of 15 access checks passed. The email link and the first sync work on the live site.
+- **F4. Records made under the stand-in never reach a real account.** They sit in the stand-in user's space, and `open` only takes
+  along the signed-out space, so the app said "Synced." with songs in the crate and nothing on the server. Handled outside the
+  module, in `lib/state/movein.ts`: it files them as signed out before the engine starts.
+- **F5. A tab that waits for the link does not notice the sign-in in another tab.** Handled in `lib/state/account.ts`: it calls
+  `open` again when the tab comes back into view. Tested only by type check, not in a browser.
+- After deleting an account the songs that stay are filed as signed out again, so a new account takes them. Not tested yet.
 
 ### Cloud in the app
 
