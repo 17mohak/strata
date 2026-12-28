@@ -12,15 +12,13 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#120c09" };
 
-/** One anonymous "someone was here" per visit on the public address: no cookies, nothing about songs. Shown in the owner's dashboard. */
-const VISIT = `if(location.hostname==="strata.mohak.codes"&&!navigator.webdriver&&navigator.sendBeacon)navigator.sendBeacon("https://mohak.goatcounter.com/count?"+new URLSearchParams({p:"visit strata",t:"visit strata",e:"true",r:document.referrer,s:[screen.width,screen.height,devicePixelRatio||1].join(",")}))`;
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${archivo.variable} ${mono.variable}`}>
       <body>
         {children}
-        <script dangerouslySetInnerHTML={{ __html: VISIT }} />
+        {/* Anonymous visit and action counts, no cookies, nothing about songs. Shown in the owner's dashboard. */}
+        <script async src="https://mohak.codes/t.js" data-project="strata" />
       </body>
     </html>
   );
