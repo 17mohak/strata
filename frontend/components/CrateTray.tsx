@@ -4,6 +4,7 @@ import { account } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
 import { DEMOS } from "@/lib/state/demos";
 import { listCrate, type CrateEntry } from "@/lib/state/library";
+import { sound } from "@/lib/state/sound";
 import { queue } from "@/lib/state/queue";
 import { useStore } from "@/lib/state/store";
 import { clock } from "@/lib/text";
@@ -11,6 +12,7 @@ import { clock } from "@/lib/text";
 /** Songs split on this device, newest first, then the demos. */
 export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean }) {
   const song = useStore(deck, (s) => s.song), saved = useStore(deck, (s) => s.crate), arrived = useStore(account, (s) => s.arrived);
+  const stored = useStore(sound, (s) => s.have), sending = useStore(sound, (s) => s.sending), room = useStore(sound, (s) => s.limit > 0);
   const line = useStore(queue, (q) => q.songs), waiting = line.filter((s) => s.state === "waiting").length;
   const [mine, setMine] = useState<CrateEntry[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean 
   };
   return (
     <ul className="crate">
-      <li><button type="button" className="add" onClick={onLoad}><b>Add songs</b><span>One, many or a folder</span><small>They stay on this device.</small></button></li>
+      <li><button type="button" className="add" onClick={onLoad}><b>Add songs</b><span>One, many or a folder</span><small>{room ? "They go to your account too." : "They stay on this device."}</small></button></li>
       {line.map((s) => (
         <li key={`line-${s.key}`} className={`inline ${s.state}`}>
           <div><b>{s.name}</b><small>{s.text}{s.progress !== null ? ` ${Math.round(s.progress * 100)}%` : ""}</small><i style={{ transform: `scaleX(${s.state === "done" ? 1 : (s.progress ?? 0)})` }} /></div>
@@ -38,7 +40,7 @@ export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean 
         <li key={c.id}>
           <button type="button" aria-current={song?.id === c.id} onClick={load(() => controls.openCrate(c.id))}>
             <b>{c.title}</b><span>{c.artist || "Unknown artist"}</span>
-            <small>{Math.round(c.bpm * 10) / 10} BPM, {c.camelot}, {clock(c.duration)}{c.audio ? "" : ". Drop the file again to hear it"}</small>
+            <small>{Math.round(c.bpm * 10) / 10} BPM, {c.camelot}, {clock(c.duration)}{sending === c.id ? ". Saving to your account" : c.audio ? "" : c.id in stored ? ". In your account" : ". Drop the file again to hear it"}</small>
           </button>
           <button type="button" className="remove" aria-label={asking === c.id ? `Yes, remove ${c.title}` : `Remove ${c.title}`} onBlur={() => setAsking(null)} onClick={() => {
             controls.sound("detent");

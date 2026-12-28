@@ -26,11 +26,12 @@ crate, a second song on top, corrections, exports and the account.
 ## What is a stand-in, or not tested
 
 - **Accounts** are real on the live site: the link arrives by email from strata@mohak.codes and the crate reaches Supabase. Signing
-  out and deleting were only tried on the stand-in, which is what runs when the two Supabase settings are missing.
+  out and deleting were only tried on a pretend server.
 - **Cloud splitting** ran on this computer with the real splitter behind it. Never on Modal.
 - **Premiere and Resolve** imports: the files are made and valid, but were never opened in either program.
 - **A real phone.** Phone screens were simulated, never held in a hand. Firefox and Safari were not tried either.
-- **Two tabs or two devices** with one account.
+- **Sound in the account** is for accounts with room, which is yours only: 900 MB. A song is compressed to about 4 MB a minute, goes up by
+  itself and plays on any device you sign in on. Tested with two browsers on one computer: 0.2 ms off, over 99.6% alike per layer.
 - **Your accuracy test** with 20 songs has not been done, so that gate is open.
 
 ## How accurate it is

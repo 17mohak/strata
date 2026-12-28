@@ -1,7 +1,7 @@
 /**
  * Accounts and sync, wired to the crate. With NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_KEY set it talks to that
  * project; without them it runs on the stand-in, which keeps everything on this device and says so on screen.
- * What syncs: the crate list, analyses, corrections and cues. Sound never does.
+ * What syncs: the crate list, analyses, corrections and cues. The sound goes separately, for accounts with room: sound.ts.
  */
 import type { BarLevels } from "../engine/events.ts";
 import type { Corrections } from "../engine/corrections.ts";
@@ -12,6 +12,7 @@ import { createSupabase } from "../sync/supabase.ts";
 import type { KeyValue, Lock, SyncRecord, User } from "../sync/types.ts";
 import { leaveStandIn } from "./movein.ts";
 import { getSong, listCrate, putSong, removeSong, type CrateSong } from "./library.ts";
+import { clearSound, forgetSound, startSound, tendSound } from "./sound.ts";
 import { Store } from "./store.ts";
 
 export interface AccountState {
@@ -80,14 +81,25 @@ let standIn: StandIn | null = null;
 let leaving = false;
 
 /** Call once in the browser. Returns something to tell the person, if the sign-in link did not work. */
-export async function startAccount(): Promise<string | null> {
+export async function startAccount(busy: () => boolean = () => false): Promise<string | null> {
   if (engine) return null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_KEY;
   if (url && key) await (across("strata-sync") ?? ((work) => work()))(() => leaveStandIn(storage)).catch(() => {});
   const far = url && key ? createSupabase({ url, key, session: storage, lock: across("strata-session") }) : (standIn = createStandIn({ session: storage, lock: across("strata-session"), address: location.origin + location.pathname }));
   engine = new SyncEngine({ storage, ...far, lock: across("strata-sync") });
   account.set({ standIn: engine.isStandIn });
-  engine.onStatus((status) => account.set({ status, user: engine!.user }));
+  if (url && key) startSound({ url, key, storage, busy, user: () => engine!.user, token: async () => {
+    const mine = () => storage.get("supabase/session") as Promise<{ access: string; expires: number; user: User } | undefined>;
+    // The sync renews a token that is about to end, so let it, and take the new one.
+    if (((await mine())?.expires ?? 0) < Date.now() + 60_000) await engine!.sync();
+    const s = await mine();
+    return s && s.user.id === engine!.user?.id ? s.access : null;
+  } });
+  engine.onStatus((status) => {
+    account.set({ status, user: engine!.user });
+    // The list goes first, so that no sound is ever stored for a song that the account does not know.
+    if (!standIn && status.state === "synced" && !status.waiting) tendSound();
+  });
   engine.onChange((records) => void arrive(records));
   let problem: string | null = null;
   try {
@@ -129,6 +141,7 @@ export async function signOut() {
 export async function deleteAccount() {
   leaving = true;
   try {
+    await clearSound();
     await engine!.deleteAccount();
     await forgetVisitors();
     // The songs that stay belong to no account now, so they count as made signed out.
@@ -139,9 +152,10 @@ export async function deleteAccount() {
 }
 export const syncNow = () => engine?.sync();
 
-/** Signed out: songs split on this device stay. Entries that only came from the account go with it. */
+/** Signed out: songs split on this device stay. What only came from the account goes with it, sound too. */
 async function forgetVisitors() {
-  for (const c of await listCrate()) if (!c.audio) await removeSong(c.id);
+  for (const c of await listCrate()) if (!c.audio || c.visitor) await removeSong(c.id);
+  forgetSound();
   account.set((s) => ({ user: null, link: null, arrived: s.arrived + 1 }));
 }
 
@@ -178,7 +192,7 @@ async function arrive(records: SyncRecord[]) {
       id, title: String(crate.title ?? ""), artist: String(crate.artist ?? ""), fileName: String(crate.fileName ?? ""), added: Number(crate.added) || 0,
       analysis: old?.audio ? old.analysis : { ...a, relief: flatRelief(a.duration) },
       levels: old?.audio ? old.levels : { bars: l.bars, mix: Float32Array.from(l.mix), db: each(l.db, (v) => Float32Array.from(v)), on: each(l.on, (v) => Uint8Array.from(v)) },
-      corrections, cue: Number(cue?.cue) || 0, audio: old?.audio ?? false, ...(old?.dna ? { dna: old.dna } : {}),
+      corrections, cue: Number(cue?.cue) || 0, audio: old?.audio ?? false, visitor: old ? old.visitor : true, ...(old?.dna ? { dna: old.dna } : {}),
     } satisfies CrateSong);
   }
   account.set((s) => ({ arrived: s.arrived + 1 }));

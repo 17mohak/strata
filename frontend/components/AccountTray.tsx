@@ -2,10 +2,12 @@
 import { useState } from "react";
 import { account, deleteAccount, sendLink, signOut, syncNow } from "@/lib/state/account";
 import { controls } from "@/lib/state/deck";
+import { sound } from "@/lib/state/sound";
 import { useStore } from "@/lib/state/store";
 
 export function AccountTray() {
   const { user, status, standIn, link } = useStore(account, (s) => s);
+  const { limit, used, have, sending, problem } = useStore(sound, (s) => s), songs = Object.keys(have).length;
   const [email, setEmail] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [asking, setAsking] = useState(false);
   const run = (f: () => Promise<unknown>) => async () => {
     controls.sound("press");
@@ -50,7 +52,12 @@ export function AccountTray() {
       <fieldset>
         <legend>WHAT SYNCS</legend>
         <p>Your crate list, beat grids, sections, keys, corrections and cue points.</p>
-        <p>Sound never leaves this device. On another one the song is listed, and plays once you drop its file there.</p>
+        {limit > 0 ? (
+          <>
+            <p>The sound too: sign in anywhere, press a song in the crate and it plays. Only you can fetch it.</p>
+            <p role="status">{songs} {songs === 1 ? "song" : "songs"} stored, {Math.round(used / 1e6)} of {Math.round(limit / 1e6)} MB.{sending ? " Saving another." : used >= limit ? " Full: remove a song to make room." : ""}{problem ? ` ${problem}` : ""}</p>
+          </>
+        ) : <p>Sound never leaves this device. On another one the song is listed, and plays once you drop its file there.</p>}
         <p className="fine">Everything on the deck works signed out too.</p>
       </fieldset>
       {standIn && (
@@ -62,7 +69,7 @@ export function AccountTray() {
       {user && (
         <fieldset>
           <legend>DELETE ACCOUNT</legend>
-          <p>Removes the account and everything stored under it. Songs split on this device stay in its crate.</p>
+          <p>Removes the account and everything stored under it. Songs added on this device stay in its crate.</p>
           <button type="button" className="go" disabled={busy} onBlur={() => setAsking(false)} onClick={asking ? run(async () => {
             await deleteAccount();
             setAsking(false);

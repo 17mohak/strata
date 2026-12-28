@@ -45,7 +45,7 @@ reached from the keyboard.
 | **Stack** | A second song on top, bars locked together, tempo matched. Two voices or two bass lines at once glow red until you fade one out |
 | **Tune** | Correct the grid, key, sections and drops. Corrections go into every export |
 | **Export** | Stems as WAV, rekordbox XML, markers for Premiere and Resolve, a link, a video of the split |
-| **Crate** | Drop one song, many or a folder: they are split and kept one after the other while you play. They stay on your device. Accounts are optional |
+| **Crate** | Drop one song, many or a folder: they are split and kept one after the other while you play. They stay on your device, unless your account was given room for sound. Accounts are optional |
 | **Rock or glass** | Two looks for the layers |
 
 ## How it works
@@ -123,7 +123,8 @@ it would be 2%, and with the songs shuffled it is 2%.
 
 - Importing into Premiere Pro and DaVinci Resolve. rekordbox 7.2.17 was: titles, cues and grids arrive correctly.
 - Cloud splitting on Modal. The service ran on one computer with the real splitter behind it.
-- Accounts with two devices at once. Signing in by email and sending the crate to Supabase work on the live site.
+- Accounts on two real devices. Signing in and sending the crate work on the live site; two devices were tested as two separate
+  browsers against a stand-in server (`engine/harness/account.mjs`). Safari and Firefox were not.
 
 ## Models, data and licences
 

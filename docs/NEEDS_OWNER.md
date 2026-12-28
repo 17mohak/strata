@@ -34,6 +34,10 @@ Supabase holds the accounts and Resend sends the email from strata@mohak.codes. 
 changing it, paste it into both "Confirm sign up" and "Magic link or OTP" in Supabase. Supabase sends at most 30 of these an hour.
 Left for you: sign in on a second device, and try signing out and deleting the account there.
 
+Only your account may store sound. To give someone else room, run this in Supabase's SQL editor (900000000 is 900 MB; check what your
+plan includes first): `insert into public.strata_sound select id, 900000000 from auth.users where email = 'them@example.com';`
+The set-up itself is `frontend/supabase/sound.sql`.
+
 ## 6. Cloud splitting: a Modal account
 
 Until then people without WebGPU split on their processor, which takes minutes. The steps are in `cloud/README.md`. Then set

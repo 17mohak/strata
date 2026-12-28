@@ -1,6 +1,6 @@
 /**
  * The crate: songs this browser has split. Analyses, corrections and cues live in IndexedDB; the audio lives
- * in the browser's private file storage. Nothing here leaves the device. A song is known by the hash of its file,
+ * in the browser's private file storage. What goes to the account from here: account.ts and sound.ts. A song is known by the hash of its file,
  * so dropping the same file again opens instantly.
  */
 import type { BarLevels } from "../engine/events.ts";
@@ -20,10 +20,12 @@ export interface CrateSong {
   cue: number;
   /** false once the audio was cleared to make room; the analysis stays */
   audio: boolean;
+  /** came from the account, not from a file on this device, so it leaves when that person signs out */
+  visitor?: boolean;
   /** match fingerprint, added by the DNA stage */
   dna?: number[];
 }
-export type CrateEntry = Pick<CrateSong, "id" | "title" | "artist" | "added" | "audio"> & { bpm: number; key: string; camelot: string; duration: number };
+export type CrateEntry = Pick<CrateSong, "id" | "title" | "artist" | "added" | "audio" | "visitor"> & { bpm: number; key: string; camelot: string; duration: number };
 
 const DB = "strata", STORE = "songs";
 let opened: Promise<IDBDatabase> | null = null;
@@ -58,8 +60,8 @@ export const putSong = (song: CrateSong) => run("readwrite", (s) => s.put(song))
 
 export async function listCrate(): Promise<CrateEntry[]> {
   const all = await allSongs();
-  return all.sort((a, b) => b.added - a.added).map(({ id, title, artist, added, audio, analysis: a }) => ({
-    id, title, artist, added, audio, bpm: a.grid.bpm, key: a.key.name, camelot: a.key.camelot, duration: a.duration,
+  return all.sort((a, b) => b.added - a.added).map(({ id, title, artist, added, audio, visitor, analysis: a }) => ({
+    id, title, artist, added, audio, visitor, bpm: a.grid.bpm, key: a.key.name, camelot: a.key.camelot, duration: a.duration,
   }));
 }
 
@@ -90,14 +92,15 @@ export async function saveAudio(id: string, read: (slot: number) => Promise<[Int
   }
 }
 
+export async function loadLayer(id: string, s: Stem): Promise<[Int16Array, Int16Array]> {
+  const dir = await (await folder()).getDirectoryHandle(id);
+  const b = await (await (await dir.getFileHandle(`${s}.pcm`)).getFile()).arrayBuffer(), n = b.byteLength >> 2;
+  return [new Int16Array(b.slice(0, n * 2)), new Int16Array(b.slice(n * 2))];
+}
 export async function loadAudio(id: string): Promise<Record<Stem, [Int16Array, Int16Array]> | null> {
   try {
-    const dir = await (await folder()).getDirectoryHandle(id);
     const out = {} as Record<Stem, [Int16Array, Int16Array]>;
-    for (const s of STEMS) {
-      const b = await (await (await dir.getFileHandle(`${s}.pcm`)).getFile()).arrayBuffer(), n = b.byteLength >> 2;
-      out[s] = [new Int16Array(b.slice(0, n * 2)), new Int16Array(b.slice(n * 2))];
-    }
+    for (const s of STEMS) out[s] = await loadLayer(id, s);
     return out;
   } catch {
     return null;

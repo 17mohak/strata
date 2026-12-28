@@ -17,6 +17,7 @@ import { decodeShare } from "../export/shareLink.ts";
 import { flatRelief, mirror, startAccount, unmirror } from "./account.ts";
 import { DEMOS, loadAnalysis, loadLayers, type Demo } from "./demos.ts";
 import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
+import { dropSound, fetchSound, sound } from "./sound.ts";
 import { Store } from "./store.ts";
 import { isSong, Line, nameOf } from "./queue.ts";
 import { readTags } from "./tags.ts";
@@ -265,7 +266,7 @@ class Controls {
     if (signal.aborted) return;
     if (tags.title) deck.set((s) => ({ song: s.song && { ...s.song, title: tags.title!, artist: tags.artist ?? s.song.artist } }));
     const known = await getSong(id).catch(() => undefined);
-    if (known && (await this.openStored(known, signal))) return;
+    if (known && ((await this.openStored(known, signal)) || (await this.openAccount(known, signal)))) return;
     let buffer: AudioBuffer;
     try {
       buffer = await this.player.ctx.decodeAudioData(data);
@@ -493,10 +494,51 @@ class Controls {
     return true;
   }
 
+  /** Open a song whose sound is in the account, and keep it on this device for next time. */
+  private async openAccount(s: Awaited<ReturnType<typeof getSong>> & object, signal: AbortSignal): Promise<boolean> {
+    if (!(s.id in sound.get().have)) return false;
+    const text = "Fetching from your account", job = this.job;
+    deck.set({ song: { id: s.id, title: s.title, artist: s.artist, source: "file", fileName: s.fileName, duration: 0 }, work: { text, progress: null, eta: null, device: null } });
+    let frames = 0, analysis = s.analysis;
+    try {
+      await fetchSound(s.id, this.player.ctx, {
+        progress: (progress) => deck.set({ work: { text, progress, eta: null, device: null } }),
+        start: (p) => {
+          frames = p.frames;
+          analysis = { ...s.analysis, relief: p.relief };
+          this.player.load(frames);
+          this.applyMix(5);
+          deck.set({ work: { text: "Opening", progress: null, eta: null, device: null } });
+        },
+        layer: (k, pcm) => this.player.audio(STEMS.indexOf(k), 0, pcm),
+      }, signal);
+    } catch (e) {
+      if (signal.aborted) return true;
+      deck.set({ phase: "empty", song: null, work: null });
+      this.notice(`${s.title} did not arrive. ${(e as Error).message}`, 10000);
+      return true;
+    }
+    if (signal.aborted) return true;
+    deck.set((d) => ({ song: { ...d.song!, duration: analysis.duration }, total: analysis.duration, splitUpTo: analysis.duration, phase: "solid", work: null, cue: s.cue }));
+    this.settle({ analysis, levels: s.levels }, s.corrections);
+    void (async () => {
+      await makeRoom(frames * 16, s.id);
+      const audio = await saveAudio(s.id, async (k) => {
+        const pcm = await this.player.readPcm(k, 0, frames);
+        if (job !== this.job) throw new Error("another song is on the deck");
+        return pcm;
+      });
+      if (audio) await updateSong(s.id, { audio, analysis });
+      deck.set((d) => ({ crate: d.crate + 1 }));
+    })().catch(() => {});
+    return true;
+  }
+
   /** Take a song out of the crate, sound and all. */
   async forget(id: string) {
     await removeSong(id);
     await unmirror(id);
+    await dropSound(id).catch(() => {});
     deck.set((s) => ({ crate: s.crate + 1 }));
   }
 
@@ -507,7 +549,7 @@ class Controls {
       deck.set({ phase: "empty", song: null, work: null });
       return this.notice("That song is no longer in the crate.");
     }
-    if (!(await this.openStored(s, signal))) {
+    if (!(await this.openStored(s, signal)) && !(await this.openAccount(s, signal))) {
       deck.set({ phase: "empty", song: null, work: null });
       this.notice(`Drop ${s.fileName || s.title} on the deck again. Its sound was cleared to make room, or it was added on another device.`, 10000);
     }
@@ -515,7 +557,7 @@ class Controls {
 
   /** Whatever the address asks for: a shared analysis, a demo by name, or the first demo. */
   async start() {
-    void startAccount().then((problem) => problem && this.notice(problem));
+    void startAccount(() => !!deck.get().work || this.line.active).then((problem) => problem && this.notice(problem));
     const url = new URL(location.href), demo = url.searchParams.get("demo");
     const code = /^#s=(.+)$/.exec(url.hash)?.[1];
     if (code && !demo) {
