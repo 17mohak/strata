@@ -105,7 +105,7 @@ async function take(type: string, onProgress: (seconds: number) => void): Promis
   try {
     rec.start(500);
     if (!deck.get().playing) controls.toggle();
-    const lead = at - from - 0.62; // the break comes 0.62 s after the key is pressed; land it on the drop
+    const lead = at - from - 0.62; // the break comes 0.62 s (BREAK) after the key is pressed; land it on the drop
     let cracked = false;
     await new Promise<void>((finish) => {
       const id = window.setInterval(() => {
@@ -113,7 +113,7 @@ async function take(type: string, onProgress: (seconds: number) => void): Promis
         onProgress(Math.max(0, length - t));
         if (!cracked && t >= lead) {
           cracked = true;
-          controls.crack();
+          controls.crack(false);
         }
         if (t >= length || !deck.get().playing) {
           window.clearInterval(id);

@@ -1,4 +1,6 @@
 import { fromPcm, GUEST, METER, MIX, SLOTS, toPcm, type FromDeck, type ToDeck } from "./protocol.ts";
+import { Flow } from "./clock.ts";
+import { Peaks } from "./peaks.ts";
 import { SAMPLE_RATE, STEMS, type Stem, type Stereo } from "../engine/types.ts";
 
 /** Page-side handle on the audio thread. Reads are cheap enough to call every frame. */
@@ -11,6 +13,8 @@ export class Player {
   private queue: { m: ToDeck; t: Transferable[] }[] = [];
   private waiting = new Map<number, (x: [Int16Array, Int16Array]) => void>();
   private asked = 0;
+  private flow = new Flow();
+  readonly peaks = new Peaks();
   onEnded: () => void = () => {};
   readonly ready: Promise<void>;
 
@@ -54,16 +58,20 @@ export class Player {
   }
 
   load(frames: number) {
+    this.peaks.clear();
     this.send({ type: "load", frames });
   }
   audio(slot: number, at: number, pcm: [Int16Array, Int16Array]) {
+    this.peaks.add(slot, at, pcm[0], pcm[1]);
     this.send({ type: "audio", slot, at, left: pcm[0], right: pcm[1] }, [pcm[0].buffer, pcm[1].buffer]);
   }
   /** A stretch of a second song's layer. `room` says where that song sits on the clock. */
   guest(k: number, at: number, pcm: [Int16Array, Int16Array], room: [number, number]) {
+    this.peaks.add(GUEST + k, at, pcm[0], pcm[1]);
     this.send({ type: "audio", slot: GUEST + k, at, left: pcm[0], right: pcm[1], room }, [pcm[0].buffer, pcm[1].buffer]);
   }
   clearGuest() {
+    this.peaks.clear(STEMS.map((_, k) => GUEST + k));
     this.send({ type: "clear", slots: STEMS.map((_, k) => GUEST + k) });
   }
   extend(frames: number) {
@@ -129,7 +137,7 @@ export class Player {
   /** Seconds. What is being heard now, not what was last computed. */
   get position() {
     const lag = (this.ctx.outputLatency || this.ctx.baseLatency || 0) * this.meters[METER.rate];
-    return Math.max(0, this.meters[METER.position] / SAMPLE_RATE - lag);
+    return Math.max(0, this.flow.read(this.meters[METER.position] / SAMPLE_RATE - lag, this.meters[METER.rate], performance.now()));
   }
   get rate() {
     return this.meters[METER.rate];

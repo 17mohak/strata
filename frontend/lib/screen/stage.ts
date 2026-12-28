@@ -1,7 +1,6 @@
 /**
- * The main screen. One scene, one clock, two ways of looking at it:
- *  - deck: four slabs in space, window of time zoomed from the whole song down to a few bars in a flythrough
- *  - cross-section: the same layers face-on, drawn per pixel
+ * The deck view: four slabs in space, the window of time zoomed from the whole song down to a few bars in a flythrough.
+ * The close-up is drawn over it in 2D, see closeup.ts.
  * React never touches this per frame; it reads the deck store and the player directly.
  */
 import * as THREE from "three";
@@ -9,6 +8,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { BREAK } from "../audio/breakup.ts";
 import type { Relief } from "../engine/types.ts";
 import { audible, controls, deck, taper } from "../state/deck.ts";
 import { stack } from "../state/stack.ts";
@@ -51,8 +51,6 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(30, 2, 0.1, 200);
-  private quadScene = new THREE.Scene();
-  private quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
   private tex = new SongTextures();
@@ -68,7 +66,6 @@ export class Stage {
   private slide = new Spring(0);
   private gain2 = LAYERS.map(() => new Spring(1));
   private live2 = new Float32Array(4);
-  private quad: THREE.ShaderMaterial;
   private gates: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private shards: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private motes: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -92,8 +89,6 @@ export class Stage {
   private orbit = { yaw: 0, pitch: 0, dist: 1, vy: 0, vp: 0, held: false };
   private reduced: MediaQueryList;
   private observer: ResizeObserver;
-  /** cross-section window in seconds; the overlay owns zooming and panning */
-  window: [number, number] | null = null;
   view: View;
   onFrame: (v: View, dt: number) => void = () => {};
   private taps = new Set<() => void>();
@@ -152,20 +147,9 @@ export class Stage {
     this.scene.add(this.shards);
     this.motes = motes(this.shared);
     this.scene.add(this.motes);
-    this.quad = new THREE.ShaderMaterial({
-      vertexShader: S.quadVertex, fragmentShader: S.sectionFragment, transparent: true, depthTest: false, depthWrite: false,
-      uniforms: { ...this.shared, uCol: { value: LAYERS.map((s) => new THREE.Color(COLOUR[s])) }, uSize: { value: new THREE.Vector2(1, 1) }, uOpacity: { value: 0 }, uScroll: { value: 0 },
-        uBands2: this.shared2.uBands, uBandsLow2: this.shared2.uBandsLow, uLevel2: this.shared2.uLevel, uDur2: this.shared2.uDur, uGain2: this.shared2.uGain, uLive2: this.shared2.uLive,
-        uFrom2: this.shared2.uFrom, uTo2: this.shared2.uTo, uStack: { value: 0 }, uSlide2: { value: 0 } },
-    });
-    this.quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.quad));
-
     const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    const flat = new RenderPass(this.quadScene, this.quadCamera);
-    flat.clear = false;
-    this.composer.addPass(flat);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.55, 0.55, 0.62);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -223,7 +207,6 @@ export class Stage {
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    (this.quad.uniforms.uSize.value as THREE.Vector2).set(w, h);
     this.motes.material.uniforms.uPix.value = ratio;
   }
 
@@ -309,7 +292,7 @@ export class Stage {
       this.crackAt = this.time;
       this.home();
     }
-    const age = this.time - this.crackAt, tension = calm ? 0 : 0.62;
+    const age = this.time - this.crackAt, tension = calm ? 0 : BREAK;
     const cracking = s.phase === "cracking", broken = s.phase === "open" || (cracking && age > tension);
     // the break itself is quicker than the settling after it
     const open = this.open.to(broken ? 1 : 0, dt, calm ? 9 : age < 1.6 ? 5.2 : 4);
@@ -345,9 +328,8 @@ export class Stage {
     // --- window of time on screen
     const flyWindow: [number, number] = [play - 5, play + 21];
     const deckT0 = flyWindow[0] * fly, deckT1 = dur + (flyWindow[1] - dur) * fly;
-    const want = this.window ?? [0, dur];
-    const t0 = this.zoom0.to(deckT0 + (want[0] - deckT0) * section, dt, fly > 0.5 || calm ? 30 : 9);
-    const t1 = this.zoom1.to(deckT1 + (want[1] - deckT1) * section, dt, fly > 0.5 || calm ? 30 : 9);
+    const t0 = this.zoom0.to(deckT0, dt, fly > 0.5 || calm ? 30 : 9);
+    const t1 = this.zoom1.to(deckT1, dt, fly > 0.5 || calm ? 30 : 9);
     const u = this.shared;
     u.uT0.value = t0;
     u.uT1.value = t1;
@@ -378,8 +360,6 @@ export class Stage {
     });
     this.shared.uTo.value = s.song?.duration || 1;
     this.shared2.uSlide.value = span2 + (1 - stacked) * (g.guest ? 0 : LEN * 1.4);
-    this.quad.uniforms.uStack.value = stacked;
-    this.quad.uniforms.uSlide2.value = slide;
     for (const g of this.gates) {
       g.material.uniforms.uLow.value = bases[3] - THICK * 0.5;
       g.material.uniforms.uHigh.value = bases[0] + THICK * 0.5 + 1.5;
@@ -395,10 +375,9 @@ export class Stage {
     this.motes.visible = section < 0.9;
 
     this.aim(dt, { stacked, open, fly, section, play, t0, t1, bases, calm, age: age - tension, drop: this.inDrop(play) });
-    this.quad.uniforms.uOpacity.value = THREE.MathUtils.smoothstep(section, 0.55, 0.98);
-    this.quad.uniforms.uScroll.value = (t0 / Math.max(1, span)) * (this.host.clientWidth / 420);
     this.bloom.strength = 0.42 + this.kick * 0.18 + (age > tension && age < tension + 0.5 && !calm ? 1.6 * Math.exp(-(age - tension) * 7) : 0);
-    this.composer.render(dt);
+    // the close-up covers all of this, so the graphics chip can rest under it
+    if (section < 0.995) this.composer.render(dt);
 
     Object.assign(this.view, { t0, t1, play, section, open, fly, stack: landed });
     this.onFrame(this.view, dt);

@@ -15,7 +15,7 @@ A ten second clip of the split, recorded by the app itself: [docs/media/split.mp
 
 ![A second song laid on top. Where two voices or two bass lines meet, the rock burns red](docs/media/collision.jpg)
 
-![The cross-section, for precise work](docs/media/section.jpg)
+![The close-up, for precise work](docs/media/section.jpg)
 
 ## Run it
 
@@ -39,7 +39,7 @@ reached from the keyboard.
 | | |
 |---|---|
 | **Deck** | Jog wheel with weight, four channel strips with real meters, pads for every drop, vocal entry and section, loops on bar lines |
-| **Two views** | The layers in space, with a flythrough, and a flat cross-section for precise work. One clock, one loop, one mix |
+| **Two views** | The layers in space, with a flythrough, and a close-up that runs past a fixed needle, one lane per layer, for precise work. One clock, one loop, one mix |
 | **WHY IT HITS** | One plain line about a moment, filled from measurements. No measurement, no sentence |
 | **Match** | What mixes with this song, what sounds like it layer by layer, and a map. 1,355 songs plus your crate |
 | **Stack** | A second song on top, bars locked together, tempo matched. Two voices or two bass lines at once glow red until you fade one out |

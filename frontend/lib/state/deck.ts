@@ -4,6 +4,7 @@
  * (playhead, meters, platter) read the player directly each frame.
  */
 import { Clicks } from "../audio/clicks.ts";
+import { BREAK, breakUp, choose, type Parts } from "../audio/breakup.ts";
 import { GUEST, MIX, Player } from "../audio/player.ts";
 import { toPcm } from "../audio/protocol.ts";
 import type { BarLevels } from "../engine/events.ts";
@@ -174,6 +175,8 @@ class Controls {
   // ------------------------------------------------------------ loading
 
   private reset(): AbortSignal {
+    this.quieten();
+    this.parts = Promise.resolve(null);
     this.loading?.abort();
     this.splitter?.postMessage({ type: "cancel" } satisfies ToSplitter);
     this.listener?.postMessage({ type: "cancel" } satisfies ToListener);
@@ -208,6 +211,7 @@ class Controls {
       if (signal.aborted) return;
       this.silent = false;
       deck.set({ work: null });
+      this.prepare();
       if (this.early) this.toggle();
     } catch (e) {
       if (signal.aborted) return;
@@ -423,7 +427,8 @@ class Controls {
     const old = await getSong(song.id).catch(() => undefined);
     if (job !== this.job) return;
     this.settle(base, old?.corrections ?? {});
-    this.crack();
+    this.prepare();
+    this.crack(false);
     const entry = { id: song.id, title: song.title, artist: song.artist, fileName: song.fileName ?? "", added: Date.now(), ...base, corrections: old?.corrections ?? {}, cue: 0, audio: false };
     try {
       await putSong(entry);
@@ -453,6 +458,7 @@ class Controls {
     this.applyMix(5);
     deck.set((d) => ({ song: { ...d.song!, duration: s.analysis.duration }, total: s.analysis.duration, splitUpTo: s.analysis.duration, phase: "solid", work: null, cue: s.cue }));
     this.settle({ analysis: s.analysis, levels: s.levels }, s.corrections);
+    this.prepare();
     return true;
   }
 
@@ -499,25 +505,64 @@ class Controls {
 
   // ------------------------------------------------------------ the split
 
-  /** The moment the song breaks into layers. Runs from the SPLIT key, or by itself when an upload is ready. */
-  crack() {
+  /** The stretch of this song that its split is made of, fetched beforehand so that the key answers at once. */
+  private parts: Promise<Parts | null> = Promise.resolve(null);
+  private hush: (() => void) | null = null;
+  private entries: number[] = [];
+  private prepare() {
+    const { analysis: a, song } = deck.get(), { player } = this;
+    const at = a && song && choose(player.peaks, a.grid, song.duration, a.events.filter((e) => e.kind === "drop").map((e) => e.time));
+    if (!at) return void (this.parts = Promise.resolve(null));
+    const lead = 0.6, from = Math.round((at.at - lead) * SAMPLE_RATE), to = Math.round((at.at + at.length) * SAMPLE_RATE);
+    this.parts = Promise.all(STEMS.map((_, k) => player.readPcm(k, from, to))).then((layers) => ({ ...at, lead, layers }), () => null);
+  }
+  /** Stop whatever is left of the split's sound, and let every layer in. */
+  private quieten() {
+    this.hush?.();
+    this.hush = null;
+    this.entries.forEach((id) => window.clearTimeout(id));
+    if (this.entries.length) this.applyMix(20);
+    this.entries = [];
+  }
+  /** While the song plays, the split happens to the song itself: it drops out, and the layers come back one by one on the beat. */
+  private rebuild() {
+    const { analysis: a } = deck.get();
+    if (!a) return;
+    const beat = 60 / a.grid.bpm, step = beat > 0.52 ? beat / 2 : beat < 0.27 ? beat * 2 : beat, now = this.position, start = now + BREAK;
+    const first = a.grid.beats.find((t) => t >= start - 0.09) ?? start;
+    STEMS.forEach((_, k) => this.player.gain(k, 0, (first - now) * 700));
+    this.entries = STEMS.map((s, k) => window.setTimeout(() => {
+      const { strips } = deck.get();
+      this.player.gain(k, audible(strips, s) ? taper(strips[s].level) : 0, 6);
+      if (k === 3) this.entries = [];
+    }, Math.max(0, first + k * step - now) * 1000));
+  }
+
+  /** The moment the song breaks into layers: from the SPLIT key, or by itself when an upload is ready, which never disturbs the music. */
+  crack(byHand = true) {
     const s = deck.get();
     if (s.phase !== "solid" || !s.analysis) return;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, begun = performance.now(), job = this.job;
     this.player.wake();
-    this._clicks!.enabled = s.clicks;
-    this._clicks!.crack(reduced);
+    this.quieten();
     deck.set({ phase: "cracking", cracks: s.cracks + 1, view: "deck", fly: false });
     if (s.song?.source === "file") {
       this.player.gain(MIX, 0, 60);
       this.applyMix(60);
     }
+    if (s.clicks && s.playing && byHand) this.rebuild();
+    else if (s.clicks && !s.playing) void this.parts.then((parts) => {
+      const late = (performance.now() - begun) / 1000;
+      if (!parts || late > 0.4 || job !== this.job || deck.get().playing) return;
+      this.hush = breakUp(this.player.quick, parts, taper(deck.get().master), late, reduced);
+    });
     window.setTimeout(() => deck.get().phase === "cracking" && deck.set({ phase: "open" }), reduced ? 500 : 2600);
   }
 
   /** Put the layers back together. */
   close() {
     if (deck.get().phase !== "open") return;
+    this.quieten();
     this.sound("toggle");
     deck.set({ phase: "solid", strips: freshStrips(), fly: false });
     this.applyMix(120);
@@ -543,6 +588,7 @@ class Controls {
       return deck.set((d) => ({ work: d.work && { ...d.work, text: this.early ? "Plays as soon as the sound is in" : "Loading the sound" } }));
     }
     const on = !s.playing;
+    this.quieten();
     if (on && this.position >= s.total - 0.05) this.player.seek(0);
     this.player.play(on);
     deck.set({ playing: on });
