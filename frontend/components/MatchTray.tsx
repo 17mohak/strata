@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { STEMS, type Stem } from "@/lib/engine/types";
 import { AMBER, COLOUR, LAYERS } from "@/lib/screen/palette";
 import { controls, deck } from "@/lib/state/deck";
-import { allSongs } from "@/lib/state/library";
+import { allSongs, asShown } from "@/lib/state/library";
 import { parseLibrary, placeOnMap, project, soundsLike, whatMixes, type Library, type Match, type Mine, type Reason, type Tune } from "@/lib/state/matches";
 import { bring } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
@@ -62,8 +62,8 @@ export function MatchTray({ open }: { open: boolean }) {
   useEffect(() => {
     if (!open || !lib) return;
     void allSongs().then((all) => setCrate(all.filter((s) => s.dna).map((s) => {
-      const p = project(s.dna!, lib.basis), t: Tune = { id: s.id, title: s.title, artist: s.artist || "Unknown artist", page: null, bpm: s.analysis.grid.bpm, steady: true, key: s.analysis.key, x: 0, y: 0, ...p };
-      return { ...t, ...placeOnMap({ id: s.id, bpm: t.bpm, key: s.analysis.key, ...p }, lib.tunes) };
+      const p = project(s.dna!, lib.basis), a = asShown(s).analysis, t: Tune = { id: s.id, title: s.title, artist: s.artist || "Unknown artist", page: null, bpm: a.grid.bpm, steady: true, key: a.key, x: 0, y: 0, ...p };
+      return { ...t, ...placeOnMap({ id: s.id, bpm: t.bpm, key: a.key, ...p }, lib.tunes) };
     })), () => {});
   }, [open, lib, saved]);
 

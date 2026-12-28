@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { constantGrid, correct, levelsFor } from "./corrections.ts";
+import { constantGrid, correct, levelsFor, scaledTempo } from "./corrections.ts";
 import { barTime, nearestBar } from "./metre.ts";
 import { findEvents } from "./events.ts";
 import { STEMS, type Analysis, type Relief, type Stem } from "./types.ts";
@@ -54,4 +54,12 @@ test("drops marked by hand replace the found ones and are measured", () => {
 test("the key keeps the engine's own guess as the runner-up", () => {
   const { key } = correct(song(), { key: { tonic: 7, mode: "major" } }).analysis;
   assert.deepEqual([key.name, key.camelot, key.runnerUp.name], ["G", "9B", "Am"]);
+});
+
+test("doubling or halving never lands on a tempo that is neither", () => {
+  assert.equal(scaledTempo(120, 2), 240);
+  assert.equal(scaledTempo(87, 2), 174);
+  assert.equal(scaledTempo(174, 0.5), 87);
+  assert.equal(scaledTempo(133.58, 2), null); // was quietly saved as 240
+  assert.equal(scaledTempo(70, 0.5), null);
 });
