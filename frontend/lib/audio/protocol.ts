@@ -15,6 +15,11 @@ export type ToDeck =
   | { type: "seek"; frame: number }
   | { type: "loop"; range: [number, number] | null }
   | { type: "gain"; slot: number; value: number; ms?: number }
+  /**
+   * Play from `from` while the platter comes to a stop, taking `brake` frames; then start at `to` with the layers silent, and let each
+   * in when the music reaches its frame. From there on it is ordinary playing.
+   */
+  | { type: "split"; from: number; to: number; brake: number; enter: { slot: number; at: number; value: number }[]; thud: number }
   | { type: "master"; value: number }
   | { type: "touch"; on: boolean }
   | { type: "turn"; rate: number }

@@ -93,6 +93,15 @@ export class Player {
   gain(slot: number, value: number, ms?: number) {
     this.send({ type: "gain", slot, value, ms });
   }
+  split(from: number, to: number, brake: number, enter: { slot: number; at: number; value: number }[], thud: number) {
+    this.wake();
+    const f = (t: number) => Math.round(t * SAMPLE_RATE);
+    this.send({ type: "split", from: f(from), to: f(to), brake: f(brake), enter: enter.map((e) => ({ ...e, at: f(e.at) })), thud });
+  }
+  /** seconds between a command and its sound */
+  get lag() {
+    return this.ctx.outputLatency || this.ctx.baseLatency || 0;
+  }
   master(value: number) {
     this.send({ type: "master", value });
   }

@@ -39,6 +39,11 @@ class Deck extends AudioWorkletProcessor {
   /** the voice being faded out after a jump */
   private ghost = { pos: 0, rate: 0, left: 0 };
   private fadeIn = 0;
+  /** a split under way: the platter is stopping */
+  private brake: { left: number; total: number; to: number; thud: number } | null = null;
+  /** layers waiting for the music to reach them */
+  private due: { slot: number; at: number; value: number }[] = [];
+  private thud = { left: 0, level: 0, phase: 0 };
   private sq = new Float64Array(SLOTS * 2);
   private peak = new Float32Array(SLOTS);
   private count = 0;
@@ -61,7 +66,8 @@ class Deck extends AudioWorkletProcessor {
         this.frames = m.frames;
         this.pos = this.rate = this.wraps = 0;
         this.playing = false;
-        this.loop = null;
+        this.loop = this.brake = null;
+        this.due = [];
         break;
       case "extend":
         this.frames = m.frames;
@@ -96,14 +102,25 @@ class Deck extends AudioWorkletProcessor {
       }
       case "play":
         this.playing = m.on;
+        this.brake = null;
+        break;
+      case "split":
+        this.jump(Math.max(0, m.from));
+        this.loop = null;
+        this.rate = 1;
+        this.due = m.enter;
+        this.brake = { left: m.brake, total: m.brake, to: m.to, thud: m.thud };
         break;
       case "seek":
+        this.brake = null;
+        this.admit(true);
         this.jump(Math.max(0, Math.min(this.frames - 1, m.frame)));
         break;
       case "loop":
         this.loop = m.range && m.range[1] - m.range[0] > FADE * 2 ? m.range : null;
         break;
       case "gain":
+        this.due = this.due.filter((d) => d.slot !== m.slot);
         this.goal[m.slot] = m.value;
         this.glide[m.slot] = 1 / Math.max(1, ((m.ms ?? 8) / 1000) * sampleRate * 0.35);
         break;
@@ -186,7 +203,9 @@ class Deck extends AudioWorkletProcessor {
     const [L, R] = outputs[0], n = L.length;
     this.busL.fill(0);
     this.busR.fill(0);
-    if (this.frames) {
+    if (this.brake) this.stopping(this.brake, n);
+    else if (this.frames) {
+      this.admit();
       // Speed: the hand when touched, otherwise the motor. Different weights make it feel like metal.
       const target = this.touch ? this.hand : this.playing ? 1 : 0;
       const weight = this.touch ? 0.28 : this.playing ? 0.055 : 0.09;
@@ -240,6 +259,7 @@ class Deck extends AudioWorkletProcessor {
       }
       if (this.pos < 0) this.pos = 0;
     }
+    if (this.thud.left > 0) this.weight(n);
     for (let i = 0; i < n; i++) {
       this.master += (this.masterGoal - this.master) * 0.003;
       this.busL[i] *= this.master;
@@ -249,6 +269,46 @@ class Deck extends AudioWorkletProcessor {
     this.count += n;
     if (this.count >= 512) this.report();
     return true;
+  }
+
+  /** One block of the platter coming to a stop, and the new start when it has. */
+  private stopping(b: NonNullable<Deck["brake"]>, n: number) {
+    const run = Math.min(n, b.left), level = (left: number) => Math.min(1, (left / b.total) * 2.5);
+    this.rate = 0.04 + 0.96 * (b.left / b.total) ** 1.6;
+    const from = level(b.left) * (1 - this.fadeIn / FADE), after = Math.max(0, this.fadeIn - run);
+    if (this.pos >= 0) this.pos = this.render(this.pos, this.rate, run, 0, from, level(b.left - run) * (1 - after / FADE), true);
+    this.fadeIn = after;
+    b.left -= run;
+    if (b.left > 0) return;
+    this.brake = null;
+    this.pos = b.to;
+    this.rate = 1;
+    this.playing = true;
+    this.ghost.left = this.fadeIn = 0;
+    for (const d of this.due) this.gain[d.slot] = this.goal[d.slot] = 0;
+    if (b.thud) this.thud = { left: Math.round(sampleRate * 0.6), level: b.thud, phase: 0 };
+    this.admit();
+  }
+  /** Let in the layers whose moment has come, or all of them when the music goes elsewhere. */
+  private admit(all = false) {
+    if (!this.due.length) return;
+    this.due = this.due.filter((d) => {
+      if (!all && this.pos < d.at) return true;
+      this.goal[d.slot] = d.value;
+      this.glide[d.slot] = 0.012; // about 2 ms: the attack of a drum survives it
+      return false;
+    });
+  }
+  /** Something heavy coming to rest under the break. */
+  private weight(n: number) {
+    const total = sampleRate * 0.6, t = this.thud;
+    for (let i = 0; i < n && t.left > 0; i++, t.left--) {
+      const age = 1 - t.left / total;
+      t.phase += (2 * Math.PI * (34 + 60 * Math.exp(-age * 9))) / sampleRate;
+      const v = Math.sin(t.phase) * t.level * Math.exp(-age * 5.5) * Math.min(1, age * 150) * (1 - age);
+      this.busL[i] += v;
+      this.busR[i] += v;
+    }
   }
 
   private report() {
