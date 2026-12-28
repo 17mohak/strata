@@ -25,7 +25,8 @@ crate, a second song on top, corrections, exports and the account.
 
 ## What is a stand-in, or not tested
 
-- **Accounts** work, but on a stand-in inside your browser. The app says so. Real sync needs a Supabase project.
+- **Accounts** are real on the live site: the link arrives by email from strata@mohak.codes and the crate reaches Supabase. Signing
+  out and deleting were only tried on the stand-in, which is what runs when the two Supabase settings are missing.
 - **Cloud splitting** ran on this computer with the real splitter behind it. Never on Modal.
 - **Premiere and Resolve** imports: the files are made and valid, but were never opened in either program.
 - **A real phone.** Phone screens were simulated, never held in a hand. Firefox and Safari were not tried either.

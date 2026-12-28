@@ -123,7 +123,7 @@ it would be 2%, and with the songs shuffled it is 2%.
 
 - Importing into Premiere Pro and DaVinci Resolve. rekordbox 7.2.17 was: titles, cues and grids arrive correctly.
 - Cloud splitting on Modal. The service ran on one computer with the real splitter behind it.
-- Accounts on Supabase. The app uses a stand-in that lives in the browser, and says so on screen.
+- Accounts with two devices at once. Signing in by email and sending the crate to Supabase work on the live site.
 
 ## Models, data and licences
 

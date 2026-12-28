@@ -28,10 +28,11 @@ Done on 28 December 2026: they are at https://huggingface.co/m0hak/strata-models
 
 The site is built from the branch `stem-deck`, folder `frontend`, on Vercel, at strata.mohak.codes.
 
-## 5. Accounts between devices: a Supabase project
+## 5. Accounts between devices: done, two checks left
 
-Until then accounts run on a stand-in inside the browser, and the app says so. The steps are in `frontend/lib/sync/README.md`. Then set
-`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_KEY` (the publishable key, never the secret one).
+Supabase holds the accounts and Resend sends the email from strata@mohak.codes. The email itself is `frontend/emails/sign-in.html`; after
+changing it, paste it into both "Confirm sign up" and "Magic link or OTP" in Supabase. Supabase sends at most 30 of these an hour.
+Left for you: sign in on a second device, and try signing out and deleting the account there.
 
 ## 6. Cloud splitting: a Modal account
 
