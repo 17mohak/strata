@@ -4,7 +4,7 @@
  * so dropping the same file again opens instantly.
  */
 import type { BarLevels } from "../engine/events.ts";
-import type { Corrections } from "../engine/corrections.ts";
+import { correct, type Corrections } from "../engine/corrections.ts";
 import { STEMS, type Analysis, type Stem } from "../engine/types.ts";
 
 export interface CrateSong {
@@ -58,11 +58,15 @@ export const getSong = (id: string) => run<CrateSong | undefined>("readonly", (s
 export const allSongs = () => run<CrateSong[]>("readonly", (s) => s.getAll());
 export const putSong = (song: CrateSong) => run("readwrite", (s) => s.put(song));
 
+/** A saved song as the deck shows it: the engine's answer with the person's corrections on top. */
+export const asShown = (s: CrateSong) => correct(s, s.corrections ?? {});
+
 export async function listCrate(): Promise<CrateEntry[]> {
   const all = await allSongs();
-  return all.sort((a, b) => b.added - a.added).map(({ id, title, artist, added, audio, visitor, analysis: a }) => ({
-    id, title, artist, added, audio, visitor, bpm: a.grid.bpm, key: a.key.name, camelot: a.key.camelot, duration: a.duration,
-  }));
+  return all.sort((a, b) => b.added - a.added).map((s) => {
+    const { id, title, artist, added, audio, visitor } = s, a = asShown(s).analysis;
+    return { id, title, artist, added, audio, visitor, bpm: a.grid.bpm, key: a.key.name, camelot: a.key.camelot, duration: a.duration };
+  });
 }
 
 export async function updateSong(id: string, patch: Partial<CrateSong>) {

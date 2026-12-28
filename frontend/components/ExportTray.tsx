@@ -26,6 +26,7 @@ export function ExportTray() {
     setBusy(name);
     try {
       await f();
+      window.mohakTrack?.("export");
     } catch (e) {
       controls.notice((e as Error).message);
     }

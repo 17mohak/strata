@@ -463,6 +463,7 @@ class Controls {
     if (job !== this.job) return;
     this.settle(base, old?.corrections ?? {});
     this.crack(false);
+    window.mohakTrack?.("split");
     const entry = { id: song.id, title: song.title, artist: song.artist, fileName: song.fileName ?? "", added: Date.now(), ...base, corrections: old?.corrections ?? {}, cue: 0, audio: false };
     try {
       await putSong(entry);

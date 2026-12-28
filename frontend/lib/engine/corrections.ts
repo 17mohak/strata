@@ -18,6 +18,13 @@ export interface Corrections {
 
 export const LABELS: SectionLabel[] = ["intro", "verse", "build", "drop", "breakdown", "chorus", "bridge", "inst", "solo", "outro"];
 
+export const MIN_BPM = 40, MAX_BPM = 240;
+/** HALF and DOUBLE: null when the result is out of range, since the nearest tempo in range would be neither. */
+export function scaledTempo(bpm: number, times: number): number | null {
+  const out = bpm * times;
+  return out >= MIN_BPM && out <= MAX_BPM ? out : null;
+}
+
 export function constantGrid(bpm: number, anchor: number, beatsPerBar: number, duration: number): Grid {
   const period = 60 / bpm, beats: number[] = [], downbeats: number[] = [];
   const first = Math.ceil((-anchor - 0.02) / period), last = Math.ceil((duration - anchor) / period - 1e-6) - 1; // a beat on the last instant is not a beat

@@ -10,7 +10,7 @@ import { findClashes, type Clash } from "../mix/clash.ts";
 import type { StretchJob, StretchNews } from "../work/stretch.worker.ts";
 import { controls, deck, freshStrips, type Strip } from "./deck.ts";
 import { DEMOS, loadAnalysis, loadLayers } from "./demos.ts";
-import { getSong, loadAudio } from "./library.ts";
+import { asShown, getSong, loadAudio } from "./library.ts";
 import { Store } from "./store.ts";
 
 export interface Guest {
@@ -70,7 +70,7 @@ export async function bring(id: string) {
     } else {
       const s = await getSong(id);
       if (!s) throw new Error("That song is no longer in the crate.");
-      guest = { id, title: s.title, artist: s.artist, analysis: s.analysis, levels: s.levels };
+      guest = { id, title: s.title, artist: s.artist, ...asShown(s) };
       sound = s.audio ? await loadAudio(id) : null;
     }
     if (signal.aborted || deck.get().song?.id !== host) return;
