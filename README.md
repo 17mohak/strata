@@ -1,80 +1,116 @@
-# Strata
+<div align="center">
 
-Drop in a song. It cracks into its layers. Play it like a piece of hardware.
+<a href="https://strata.mohak.codes"><img src="docs/media/hero.jpg" alt="The Strata nameplate in polished metal above a wall of coloured lights, beside four glowing faders" width="100%"></a>
 
-Strata is a stem deck in the browser. A song is split into drums, bass, vocals and everything else, on the visitor's own
-graphics chip, and becomes four layers of rock you can fly over, cut into, solo, loop and mix. It finds the beat grid, the
-sections, the drops, the key and the chords, tells you what goes with the song, lays a second song on top and shows where the
-two fight.
+<h3>Drop in a song. Crack it into its layers. Play it like a piece of hardware.</h3>
 
-**Live at [strata.mohak.codes](https://strata.mohak.codes).** Visits are counted without cookies. Songs never leave the device unless you agree to it.
+<a href="https://strata.mohak.codes"><b>Play it now at strata.mohak.codes</b></a><br>
+<sub>No sign-up, nothing to install. The demo songs are ready to go.</sub>
 
-![The deck, split open](docs/media/deck.jpg)
+<br><br>
 
-A ten second clip of the split, recorded by the app itself: [docs/media/split.mp4](docs/media/split.mp4)
+<img src="docs/media/split.webp" alt="One solid block of rock cracks open into four coloured layers while the song plays" width="100%">
 
-![A second song laid on top. Where two voices or two bass lines meet, the rock burns red](docs/media/collision.jpg)
+</div>
 
-![The close-up, for precise work](docs/media/section.jpg)
+Strata is a stem deck that lives in a browser tab. Your own graphics chip splits a song into **drums, bass, vocals and everything
+else**, and each one becomes a layer of rock you can fly over, solo, loop and mix. It finds the beat, the sections, the drops, the key
+and the chords. Then it tells you what goes with the song, lays a second one on top, and shows you where the two fight.
 
-## Run it
+## Things to try
 
-```
-cd frontend
-npm install
-npm run dev          # http://localhost:3000
-```
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/media/fly.webp" alt="Flying low along glass layers towards a glowing drop gate, with a countdown in bars" width="100%">
+<h4>Fly through it</h4>
+Skim along your song in rock or glass, and watch the next drop come at you, counted down in bars.
+</td>
+<td width="50%" valign="top">
+<img src="docs/media/fight.jpg" alt="Two songs stacked. Where two voices meet, the rock burns red" width="100%">
+<h4>Make two songs fight</h4>
+Lay a second song on top, bars locked and tempo matched. Where two voices or two bass lines clash, the rock burns red until you fade one out.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/media/needle.jpg" alt="The close-up: four waveforms running past a fixed needle, with bars, chords and section names" width="100%">
+<h4>Get surgical</h4>
+A close-up with one lane per layer, running past a fixed needle. Bars, chords and sections are marked, and loops land on bar lines.
+</td>
+<td width="50%" valign="top">
+<img src="docs/media/mixes.jpg" alt="The match drawer: songs that mix with the one on the deck, with the reasons" width="100%">
+<h4>Find its match</h4>
+What mixes with it, what sounds like it layer by layer, and a map of 1,355 openly licensed songs plus your own.
+</td>
+</tr>
+</table>
 
-The demo songs work right away. Splitting your own song needs four model files, 160 MB in all, in `frontend/public/models`.
-They are too large for this repository. Download them from
-[Hugging Face](https://huggingface.co/m0hak/strata-models), or make them as `engine/README.md` says. Node 24, and a browser with WebGPU for
-speed (Chrome or Edge). Without WebGPU it splits on the processor, a few times slower. Without WebGL the picture is gone and
-everything else still works.
+## In your pocket
 
-Space plays, X splits, V changes the view, 1 to 4 solo. The KEYS tab in the drawer has the rest. Every control can be
-reached from the keyboard.
+<img align="right" src="docs/media/phone.webp" alt="The phone deck: four layers run towards you like lanes, each above its own fader" width="270">
 
-## What is in it
+On a phone the song stands up and runs at you: **four lanes, each right above its own fader.** Drops arrive as glowing gates. Mute a
+layer and its lane goes dark.
+
+- **Tap** the picture and it fills the screen
+- **Drag** the road to move through the song
+- **Pinch** to see more bars, or fewer
+- **Scratch** with your thumb on the jog wheel
+- **Turn it sideways** for the wide view
+
+Songs are split on a computer. Sign in on your phone and the ones you kept are there, already split, if your account has been given room
+for sound. On an iPhone, add it to the home screen and it opens like an app.
+
+<br clear="right">
+
+## What is in the box
 
 | | |
 |---|---|
-| **Deck** | Jog wheel with weight, four channel strips with real meters, pads for every drop, vocal entry and section, loops on bar lines |
-| **Two views** | The layers in space, with a flythrough, and a close-up that runs past a fixed needle, one lane per layer, for precise work. One clock, one loop, one mix |
-| **WHY IT HITS** | One plain line about a moment, filled from measurements. No measurement, no sentence |
-| **Match** | What mixes with this song, what sounds like it layer by layer, and a map. 1,355 songs plus your crate |
-| **Stack** | A second song on top, bars locked together, tempo matched. Two voices or two bass lines at once glow red until you fade one out |
-| **Tune** | Correct the grid, key, sections and drops. Corrections go into every export |
+| **Deck** | A jog wheel with weight, four channel strips with real meters, pads for every drop, vocal entry and section |
+| **WHY IT HITS** | One plain line about a moment, filled in from measurements. No measurement, no sentence |
+| **Tune** | Correct the grid, key, sections and drops by hand. Corrections go into every export |
 | **Export** | Stems as WAV, rekordbox XML, markers for Premiere and Resolve, a link, a video of the split |
-| **Crate** | Drop one song, many or a folder: they are split and kept one after the other while you play. They stay on your device, unless your account was given room for sound. Accounts are optional |
-| **Rock or glass** | Two looks for the layers |
+| **Crate** | Drop one song, many, or a whole folder. They are split one after another while you keep playing |
+| **Yours** | Songs stay on your device unless you choose otherwise. Accounts are optional. Visits are counted without cookies |
+
+Space plays, X splits, V changes the view, 1 to 4 solo. The KEYS tab has the rest, and every control can be reached from the keyboard.
 
 ## How it works
 
-**One engine, two homes.** All signal processing and decoding is TypeScript in `frontend/lib/engine`. The browser runs it, and
-so do the benchmarks in Node. The numbers below therefore describe the code a visitor gets. Python only exports models, fetches
-datasets and does the scoring.
-
-```
-song ─ HTDemucs (WebGPU) ─┬─ four stems ─ audio thread, one position counter ─ speakers, meters, picture
-                          ├─ All-In-One ─ beats, bars, section changes ─ dynamic programming ─ grid, sections, drops
-                          ├─ BTC ─ chords ─┐
-                          │                └─ linear key model, shared by all twelve keys ─ key with a real confidence
-                          └─ CLAP, per layer ─ matches
+```mermaid
+flowchart LR
+  song([Your song]) --> demucs[HTDemucs<br>on your GPU]
+  demucs --> stems[Four stems]
+  stems --> audio[Audio thread<br>one clock] --> out([Speakers, meters, picture])
+  stems --> aio[All-In-One] --> grid[Beats, bars,<br>sections, drops]
+  stems --> btc[BTC] --> key[Chords and key]
+  stems --> clap[CLAP,<br>per layer] --> match[Matches]
 ```
 
-- **Separation** runs in 7.8 s windows and streams: the song plays while it is being split. A first visit in
-  Chrome on a laptop's built-in Radeon 780M: splitting begins 4 s after the file is dropped, and a song of 2:23 is split, analysed
-  and open after 58 s, with the picture at 60 frames a second. (Models served from the same computer. The download is 123 MB, once.)
-- **Two workers.** One splits, the other opens the listening models meanwhile and gets the layers without a copy.
-- **The grid** is found by a bar-pointer model over the network's output, then pulled onto the drum attacks.
-- **Sections** are cut where the network hears a change, weighed against the fact that music comes in fours and eights.
-- **Drops** are events in the separated layers: which ones came in, after how many bars away, how much louder.
-- **The audio thread** plays every layer from one counter, so layers cannot drift. At normal speed samples are copied untouched.
-- **Art**: the hardware is modelled and rendered in Blender by the scripts in `art/`, with every press as its own render.
+- **It plays while it splits.** The song is separated in 7.8 second windows and streams. On a first visit in Chrome, on a laptop's built-in
+  Radeon 780M, splitting began 4 s after the file was dropped, and a song of 2:23 was open after 58 s with the picture at 60 frames a second.
+  (Models served from the same computer. The download is 123 MB, once.)
+- **Layers cannot drift.** The audio thread plays all of them from one counter. At normal speed samples are copied untouched.
+- **One engine, two homes.** The signal processing is TypeScript in `frontend/lib/engine`. The browser runs it, and so do the benchmarks,
+  so the numbers below describe the code you get.
+- **Sections** are cut where the network hears a change, weighed against the fact that music comes in fours and eights. **Drops** are
+  measured in the separated layers: which ones came in, after how many bars away, how much louder.
+- **Real hardware, sort of.** Every key, knob and fader is modelled and rendered in Blender by the scripts in `art/`. Each press is its own render.
 
-## How accurate it is
+## How accurate is it?
 
-Measured with `engine/bench`, on songs that none of these models was trained on.
+Measured on songs that none of these models was trained on.
+
+| Beats | Tempo | Key | Section changes |
+|:---:|:---:|:---:|:---:|
+| **0.94** | **99%** | **70%** | **0.73** |
+| F at 70 ms, 99 songs | within 4%, half and double time forgiven | exactly right, 574 electronic clips | F within one bar, 99 songs |
+
+<details>
+<summary><b>All the numbers</b></summary>
+<br>
 
 **RWC Popular, 99 of its 100 songs** (one file would not download)
 
@@ -109,6 +145,8 @@ CLAP embeddings have a cosine of 1.0000, and 0.998 in the 8-bit version the brow
 **Matches:** another song by the same artist is among the ten nearest for 49% of the 936 songs that have one. By chance
 it would be 2%, and with the songs shuffled it is 2%.
 
+</details>
+
 ### Where it is weak
 
 - **Half and double time.** Nearly every tempo miss is a factor of two, mostly at 60 to 75 and above 180 BPM. TUNE has a button for it.
@@ -119,14 +157,52 @@ it would be 2%, and with the songs shuffled it is 2%.
 - **Matches** come from 22 second clips, so they speak about a track and never about which parts to blend.
 - The owner's own test, 20 songs they know, **has not been done**. `engine/bench/owner.py` is ready for it.
 
-### What has not been tested
+<details>
+<summary><b>What has not been tested</b></summary>
+<br>
 
 - Importing into Premiere Pro and DaVinci Resolve. rekordbox 7.2.17 was: titles, cues and grids arrive correctly.
 - Cloud splitting on Modal. The service ran on one computer with the real splitter behind it.
-- Accounts on two real devices. Signing in and sending the crate work on the live site; two devices were tested as two separate
-  browsers against a stand-in server (`engine/harness/account.mjs`). The phone deck was used with simulated fingers at five screen sizes (`engine/harness/phone.mjs`), never on a real phone. Safari and Firefox were not.
+- Phones beyond one. The owner signed in on an iPhone in Safari and played a song from the account there. The four lanes came after that and were
+  tried with simulated fingers at five screen sizes (`engine/harness/phone.mjs`). No Android phone and no Firefox yet.
+
+</details>
+
+## Run it yourself
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:3000
+```
+
+The demo songs work right away. To split your own you need four model files, 160 MB in all, in `frontend/public/models`. Get them from
+[Hugging Face](https://huggingface.co/m0hak/strata-models), or make them as `engine/README.md` says. Use Node 24, and a browser with WebGPU
+for speed (Chrome or Edge). Without WebGPU it splits on the processor, a few times slower.
+
+<details>
+<summary><b>Where things are</b></summary>
+<br>
+
+```
+frontend/lib/engine     the engine: separation, grid, sections, drops, chords, key, fingerprints
+frontend/lib/audio      the audio thread
+frontend/lib/screen     the picture: three.js and GLSL
+frontend/lib/export     rekordbox, Premiere, Resolve, WAV, ZIP, links
+frontend/lib/mix        laying one song over another, time stretching
+frontend/lib/cloud      client for the cloud splitter in cloud/
+frontend/lib/sync       accounts and sync
+engine/                 model export, datasets, benchmarks, training
+art/                    the hardware, as Blender scripts
+```
+
+</details>
 
 ## Models, data and licences
+
+<details>
+<summary><b>What it is built on, and the demo songs</b></summary>
+<br>
 
 | | Used for | Code | Weights or data |
 |---|---|---|---|
@@ -149,16 +225,4 @@ Demo songs, from the Free Music Archive, each split into stems. Licences as show
 
 Fonts: Archivo and JetBrains Mono, OFL. Textures, renders and sounds were made for this project.
 
-## Layout
-
-```
-frontend/lib/engine     the engine: separation, grid, sections, drops, chords, key, fingerprints
-frontend/lib/audio      the audio thread
-frontend/lib/screen     the picture: three.js and GLSL
-frontend/lib/export     rekordbox, Premiere, Resolve, WAV, ZIP, links
-frontend/lib/mix        laying one song over another, time stretching
-frontend/lib/cloud      client for the cloud splitter in cloud/
-frontend/lib/sync       accounts and sync
-engine/                 model export, datasets, benchmarks, training
-art/                    the hardware, as Blender scripts
-```
+</details>
