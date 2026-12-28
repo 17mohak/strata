@@ -4,12 +4,14 @@ import { account } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
 import { DEMOS } from "@/lib/state/demos";
 import { listCrate, type CrateEntry } from "@/lib/state/library";
+import { queue } from "@/lib/state/queue";
 import { useStore } from "@/lib/state/store";
 import { clock } from "@/lib/text";
 
 /** Songs split on this device, newest first, then the demos. */
 export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean }) {
   const song = useStore(deck, (s) => s.song), saved = useStore(deck, (s) => s.crate), arrived = useStore(account, (s) => s.arrived);
+  const line = useStore(queue, (q) => q.songs), waiting = line.filter((s) => s.state === "waiting").length;
   const [mine, setMine] = useState<CrateEntry[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   useEffect(() => {
@@ -22,7 +24,16 @@ export function CrateTray({ onLoad, open }: { onLoad: () => void; open: boolean 
   };
   return (
     <ul className="crate">
-      <li><button type="button" className="add" onClick={onLoad}><b>Add a song</b><span>Split on this device. Nothing is uploaded.</span></button></li>
+      <li><button type="button" className="add" onClick={onLoad}><b>Add songs</b><span>One, many or a folder</span><small>They stay on this device.</small></button></li>
+      {line.map((s) => (
+        <li key={`line-${s.key}`} className={`inline ${s.state}`}>
+          <div><b>{s.name}</b><small>{s.text}{s.progress !== null ? ` ${Math.round(s.progress * 100)}%` : ""}</small><i style={{ transform: `scaleX(${s.state === "done" ? 1 : (s.progress ?? 0)})` }} /></div>
+        </li>
+      ))}
+      {waiting > 1 && <li><button type="button" className="add" onClick={() => {
+        controls.sound("detent");
+        controls.line.clear();
+      }}><b>Clear the line</b><span>{waiting} songs have not started</span></button></li>}
       {mine.map((c) => (
         <li key={c.id}>
           <button type="button" aria-current={song?.id === c.id} onClick={load(() => controls.openCrate(c.id))}>

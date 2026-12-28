@@ -11,6 +11,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { BREAK } from "../audio/breakup.ts";
 import type { Relief } from "../engine/types.ts";
 import { audible, controls, deck, taper } from "../state/deck.ts";
+import { queue } from "../state/queue.ts";
 import { stack } from "../state/stack.ts";
 import { clashTexture, SongTextures } from "./data.ts";
 import { COLOUR, LAYERS } from "./palette.ts";
@@ -62,6 +63,7 @@ export class Stage {
   private slabs2: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private relief2: Relief | null = null;
   private slid = 0;
+  private glass = new Spring(+(deck.get().look === "glass"));
   private stacked = new Spring(0);
   private slide = new Spring(0);
   private gain2 = LAYERS.map(() => new Spring(1));
@@ -73,6 +75,7 @@ export class Stage {
   private last = 0;
   private time = 0;
   private relief: Relief | null = null;
+  private clear = false;
   private analysis: unknown = undefined;
   private crackCount = 0;
   private crackAt = -99;
@@ -116,7 +119,7 @@ export class Stage {
     rock.generateMipmaps = true;
     this.shared = {
       uBands: { value: this.tex.bands }, uBandsLow: { value: this.tex.bandsLow }, uLevel: { value: this.tex.level }, uMarks: { value: this.tex.marks },
-      uDur: { value: 1 }, uT0: { value: 0 }, uT1: { value: 1 }, uPlay: { value: 0 }, uFine: { value: 0 }, uSolid: { value: 1 }, uTime: { value: 0 }, uSplit: { value: 0 },
+      uDur: { value: 1 }, uT0: { value: 0 }, uT1: { value: 1 }, uPlay: { value: 0 }, uFine: { value: 0 }, uSolid: { value: 1 }, uTime: { value: 0 }, uSplit: { value: 0 }, uGlass: { value: 0 },
       uGain: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() },
       uFrom: { value: 0 }, uTo: { value: 1 }, uSlide: { value: 0 }, uGuest: { value: 0 }, uFog: { value: 1 }, uTotal: { value: 1 }, uClash: { value: clashTexture([], 1) }, uBoth: { value: new THREE.Vector4(0, 0, 0, 0) },
       uRock: { value: rock }, uLen: { value: LEN }, uDepth: { value: DEPTH }, uThick: { value: THICK }, uCrack: { value: 0 }, uShake: { value: 0 },
@@ -276,7 +279,7 @@ export class Stage {
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
     // The splitter shares the graphics chip with this picture. While it works, a calm picture leaves it most of the chip.
-    if (deck.get().work?.device?.kind === "gpu" && now - this.last < 1000 / 24) return;
+    if ((deck.get().work?.device?.kind === "gpu" || queue.get().gpu) && now - this.last < 1000 / 24) return;
     const begun = performance.now();
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
     if (now - this.last > 1) this.fps += (1000 / (now - this.last) - this.fps) * 0.05;
@@ -344,6 +347,18 @@ export class Stage {
     const depthPulse = calm ? 0 : this.kick * 0.05;
     const gap = THICK + open * (1 - section) * (1.95 + depthPulse + stacked * 1.15);
     const bases = LAYERS.map((_, i) => (1.5 - i) * gap);
+    const glass = (this.shared.uGlass.value = this.glass.to(s.look === "glass" ? 1 : 0, dt, calm ? 14 : 5)), clear = glass > 0.01;
+    if (clear !== this.clear) {
+      this.clear = clear;
+      // sheets one can see through are drawn from the far one to the near one
+      [this.slabs, this.slabs2].forEach((set) => set.forEach((m) => {
+        m.material.transparent = clear;
+        m.material.depthWrite = !clear;
+        m.material.needsUpdate = true;
+      }));
+    }
+    const above = this.camera.position.y >= 0;
+    [this.slabs2, this.slabs].forEach((set, k) => set.forEach((m, i) => (m.renderOrder = clear ? (above ? 3 - i : i) * 2 + k : 0)));
     this.slabs.forEach((m, i) => {
       m.material.uniforms.uBase.value = bases[i];
       m.material.uniforms.uRelief.value = 1.25 * (i === 0 ? 1 : 0.35 + 0.65 * open) * (1 - section * 0.6);

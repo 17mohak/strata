@@ -45,7 +45,8 @@ reached from the keyboard.
 | **Stack** | A second song on top, bars locked together, tempo matched. Two voices or two bass lines at once glow red until you fade one out |
 | **Tune** | Correct the grid, key, sections and drops. Corrections go into every export |
 | **Export** | Stems as WAV, rekordbox XML, markers for Premiere and Resolve, a link, a video of the split |
-| **Crate** | Your songs stay on your device. Accounts are optional |
+| **Crate** | Drop one song, many or a folder: they are split and kept one after the other while you play. They stay on your device. Accounts are optional |
+| **Rock or glass** | Two looks for the layers |
 
 ## How it works
 

@@ -107,6 +107,8 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .view-section .caption { bottom: auto; left: auto; right: 1.2em; top: 70px; padding: 0.35em 0.7em; background: #080a0ad9; border-radius: 0.3em; }
 .caption b { font-size: 1.08em; }
 .caption span { color: #f3efe5; }
+.look { position: absolute; right: 1.4em; top: 1.2em; display: flex; border-radius: 0.4em; overflow: hidden; background: #0b0c0ccc; box-shadow: inset 0 0 0 1px #ffffff24; font-family: var(--mono); font-size: max(9px, calc(var(--u) * 10.5)); }
+.look button { padding: 0.55em 0.95em; background: none; border: 0; color: #b9b4a8; font: 700 1em var(--mono); cursor: pointer; } .look button[aria-checked="true"] { background: var(--amber); color: #1a0d02; } .look button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .credit { right: 1.6em; bottom: 1.2em; opacity: 0.62; font-size: max(9px, calc(var(--u) * 10)); }
 .view-section .credit { display: none; }
 .plain { right: 1.6em; top: 44px; opacity: 0.75; }
@@ -218,6 +220,9 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .crate { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 260), 1fr)); gap: calc(var(--u) * 8); }
 .crate { overflow-y: auto; height: calc(100% - var(--u) * 46); align-content: start; padding: 2px; scrollbar-width: thin; scrollbar-color: #55585d #0000; }
 .crate li { position: relative; }
+.crate .inline div { position: relative; overflow: hidden; height: 100%; padding: calc(var(--u) * 11) calc(var(--u) * 14); display: grid; gap: 0.2em; align-content: center; border-radius: calc(var(--u) * 5); background: #17181a; box-shadow: inset 0 0 0 1px #ffffff14; }
+.crate .inline i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--amber); transform-origin: 0 50%; transition: transform 0.4s; }
+.crate .inline.waiting { opacity: 0.6; } .crate .inline.done i { background: #35d49a; } .crate .inline.failed small { color: #ffb4ae; opacity: 1; white-space: normal; }
 .crate .remove { position: absolute; right: 0; top: 0; width: auto; padding: calc(var(--u) * 8) calc(var(--u) * 11); background: none; box-shadow: none; opacity: 0.55; font-weight: 700; }
 .crate .remove:hover, .crate .remove:focus-visible { opacity: 1; color: #ff9d96; }
 .crate .add { background: #0000; box-shadow: inset 0 0 0 1px #ffffff2e; }

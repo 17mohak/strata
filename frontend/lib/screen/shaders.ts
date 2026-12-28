@@ -26,6 +26,7 @@ float loudAt${x}(float t, vec4 mask) {
 const common = /* glsl */ `
 uniform sampler2D uMarks, uClash;
 uniform float uT0, uT1, uPlay, uFine, uSolid, uTime, uSplit, uTotal;
+uniform float uGlass;     // 0 rock, 1 glass
 uniform vec4 uBoth;       // how audible a layer is in both songs at once
 /** Clash of the masked layer at a time, 0 when either side is faded out. */
 float clashAt(float t, vec4 mask) { return dot(texture2D(uClash, vec2(t / uTotal, .5)) * uBoth, mask); }
@@ -47,7 +48,7 @@ float lift(float t, float v) {
   float grey = 0.;
   if (uSolid > .001) grey = pow(bandAt(t, v, vec4(.25)), 1.5) * .8 * step(uIndex, .5);
   float own = h * uRelief * (.12 + .88 * dot(uGain, uMask));
-  return mix(own, grey * uRelief, uSolid);
+  return mix(own, grey * uRelief, uSolid) * (1. - uGlass);   // glass is flat, the sound is engraved in it
 }
 
 void main() {
@@ -56,7 +57,7 @@ void main() {
   if (kind > 1.5) t = kind > 2.5 ? max(uT0, uFrom) : min(uT1, uTo);
   float x = (t - mix(uT0, uT1, .5)) / (uT1 - uT0) * uLen + uSlide;
   float z = (.5 - v) * uDepth;
-  float rag = (sin(t * 1.9 + uIndex * 5.) * .5 + sin(t * 4.3 + uIndex * 2.) * .3 + sin(t * 9.7) * .2) * mix(1., .35, uFine);
+  float rag = (sin(t * 1.9 + uIndex * 5.) * .5 + sin(t * 4.3 + uIndex * 2.) * .3 + sin(t * 9.7) * .2) * mix(1., .35, uFine) * (1. - uGlass);
   float top = uBase + uThick * .5, bottom = uBase - uThick * .5 - rag * .16 * (1. - uSolid);
   float h, y;
   vec3 n;
@@ -74,8 +75,8 @@ void main() {
     y = mix(bottom, top + h, v);
     // a broken face is not flat
     float rough = sin(t * 3.1 + v * 9.) * .5 + sin(t * 7.7 - v * 4.) * .3;
-    z += (kind < 1.5 ? (rough * .035 + rag * .13 * (1. - v)) : 0.);
-    n = kind < 1.5 ? normalize(vec3(cos(t * 3.1 + v * 9.) * .16, .05, 1.)) : vec3(kind > 2.5 ? -1. : 1., 0., 0.);
+    z += (1. - uGlass) * (kind < 1.5 ? (rough * .035 + rag * .13 * (1. - v)) : 0.);
+    n = kind < 1.5 ? normalize(vec3(cos(t * 3.1 + v * 9.) * .16 * (1. - uGlass), .05, 1.)) : vec3(kind > 2.5 ? -1. : 1., 0., 0.);
   }
   vT = t; vV = v; vH = h; vKind = kind; vNormal2 = n;
   vLoud = loudAt(t, uMask);
@@ -125,10 +126,34 @@ void main() {
   glow *= min(1., .58 / max(.2, dot(uColour, vec3(.3, .55, .15))));
   col += glow * gain * (1. - uSolid);
 
+  float alpha = 1.;
+  if (uGlass > .01) {
+    vec3 eye = normalize(cameraPosition - vWorld);
+    float facing = abs(dot(n, eye)), edgeOn = pow(1. - facing, 3.);
+    vec3 clear = mix(uColour, vec3(.55, .66, .70), uSolid);
+    // how loud the layer is here, as the width of an engraved line down the middle of the sheet
+    float swing = 0.;
+    for (int i = 0; i < 5; i++) swing = max(swing, bandAt(vT, .08 + float(i) * .2, mix(uMask, vec4(.25), uSolid)));
+    swing = pow(swing, 1.5) * .46;
+    float off = abs(vV - .5), cut = vKind < .5 ? smoothstep(swing + .012, swing - .012, off) * step(.012, swing) : 0.;
+    // the rims carry the light, as in any sheet of glass
+    vec2 rim2 = vec2(min(vV, 1. - vV) * (vKind < .5 ? 1. : .35), vKind > 1.5 ? 1. : min(vT - max(uT0, uFrom), min(uT1, uTo) - vT) / (uT1 - uT0) * 3.);   // the ends are all one moment
+    float border = smoothstep(.014, .003, min(rim2.x, rim2.y));
+    // a soft window reflected in the surface, sliding as you turn
+    float sky = smoothstep(.55, 1., sin(vWorld.x * .33 + eye.x * 5. + eye.z * 2. + vWorld.z * .25)) * (vKind < .5 ? 1. : vKind < 1.5 ? .4 : 0.);
+    vec3 pane = clear * (.05 + .10 * edgeOn * step(vKind, 1.5)) + clear * cut * (.16 + .34 * past + near * (.5 + 1.5 * live)) * mix(1., .55, uSolid);
+    pane += clear * border * (.42 + .4 * near * live) + vec3(.8, .9, 1.) * sky * (.035 + .10 * edgeOn);
+    pane += clear * (vKind > .5 ? .10 + vLoud * .25 * near : 0.);
+    pane *= min(1., .75 / max(.2, dot(clear, vec3(.3, .55, .15)))) * mix(.35, 1., gain);
+    col = mix(col, pane, uGlass);
+    alpha = mix(1., clamp(.20 + .38 * cut + .55 * border + .3 * edgeOn + (vKind > .5 ? .22 : 0.), 0., .92), uGlass);
+  }
+
   // playhead: a blade of light through every layer
   float w = (uT1 - uT0) / uLen;
   float blade = smoothstep(w * .045, 0., abs(d));
   col += mix(uColour, vec3(1.), .6) * blade * (1. - uSolid * .55) * (.6 + live);
+  alpha = max(alpha, blade);
 
   // the second song is cut with hatching, as a different rock is drawn on a geologist's section
   if (uGuest > .5 && vKind > .5) col *= .62 + .38 * smoothstep(.32, .5, abs(fract(vWorld.x * 1.5 + vWorld.y * 1.5) - .5) * 1.6);
@@ -156,11 +181,12 @@ void main() {
     line = max(line, twig * smoothstep(.62, .1, vV) * .7);
     float reach = smoothstep(0., .12, uCrack * 1.25 - abs(vWorld.x) / (uLen * .5));
     float hot = line * reach * uCrack;
-    col += vec3(1., .52, .14) * hot * 3.2 + vec3(1.) * pow(hot, 3.) * 2.;
+    col += mix(vec3(1., .52, .14), vec3(.7, .92, 1.), uGlass) * hot * 3.2 + vec3(1.) * pow(hot, 3.) * 2.;
+    alpha = max(alpha, hot);
   }
   float dist = length(cameraPosition - vWorld) * uFog;   // measured in framings, so a tall screen is not a foggy one
   col = mix(vec3(.004, .0045, .005), col, exp(-pow(dist * mix(.012, .034, uFine), 2.)));
-  gl_FragColor = vec4(col, 1.);
+  gl_FragColor = vec4(col, alpha);
 }`;
 
 /** The upright sheet of light that stands where a drop is. */

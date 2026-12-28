@@ -20,7 +20,13 @@ export function Screen() {
   const [fps, setFps] = useState<string | null>(null);
   const view = useStore(deck, (s) => s.view), phase = useStore(deck, (s) => s.phase), song = useStore(deck, (s) => s.song);
   const why = useStore(deck, (s) => s.why), work = useStore(deck, (s) => s.work), notice = useStore(deck, (s) => s.notice), ask = useStore(deck, (s) => s.ask);
-  const demo = song?.demo;
+  const look = useStore(deck, (s) => s.look), demo = song?.demo;
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("strata-look") === "glass") deck.set({ look: "glass" });
+    } catch {}
+  }, []);
 
   useEffect(() => {
     let live = true, st: Stage | Flat | null = null;
@@ -156,6 +162,14 @@ export function Screen() {
         <div className="readout caption">
           <b>{dryLine(event)}</b>
           {why && whyLine(event) && <span>{whyLine(event)}</span>}
+        </div>
+      )}
+      {view === "deck" && !failed && song && (
+        <div className="look" role="radiogroup" aria-label="What the layers are made of">
+          {(["rock", "glass"] as const).map((l) => <button key={l} type="button" role="radio" aria-checked={look === l} onClick={() => {
+            controls.sound("detent");
+            controls.setLook(l);
+          }}>{l.toUpperCase()}</button>)}
         </div>
       )}
       {demo && !work && (

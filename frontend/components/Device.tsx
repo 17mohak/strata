@@ -13,6 +13,7 @@ import { Pads } from "./Pads";
 import { Screen } from "./Screen";
 import { Strip } from "./Strip";
 import { Slide, Toggle } from "./Switches";
+import { filesIn } from "@/lib/state/queue";
 import { useKeys } from "./useKeys";
 
 /** Four corner screws at slightly different angles, as hands leave them. */
@@ -39,15 +40,14 @@ export function Device() {
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        const f = e.dataTransfer.files[0];
-        if (f) void controls.openFile(f);
+        void filesIn(e.dataTransfer).then((f) => controls.openFiles(f));
       }}
     >
       <i className="stitch t" aria-hidden /><i className="stitch b" aria-hidden /><i className="stitch l" aria-hidden /><i className="stitch r" aria-hidden />
-      <input ref={input} type="file" accept="audio/*,video/mp4,.flac,.m4a,.opus" hidden aria-label="Choose a song file" onChange={(e) => {
-        const f = e.target.files?.[0];
+      <input ref={input} type="file" multiple accept="audio/*,video/mp4,.flac,.m4a,.opus" hidden aria-label="Choose song files" onChange={(e) => {
+        const f = Array.from(e.target.files ?? []);
         e.target.value = "";
-        if (f) void controls.openFile(f);
+        if (f.length) controls.openFiles(f);
       }} />
       <div className="chassis">
         <Header onLoad={pick} />
@@ -55,7 +55,7 @@ export function Device() {
           <Screen />
           <span className="glare" aria-hidden />
           <span className="bezel" aria-hidden />
-          {over && <p className="dropsign">Drop it here</p>}
+          {over && <p className="dropsign">Drop songs or a folder</p>}
         </div>
         <div className="console">
           <div className="plate transport">

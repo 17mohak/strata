@@ -18,6 +18,7 @@ import { flatRelief, mirror, startAccount, unmirror } from "./account.ts";
 import { DEMOS, loadAnalysis, loadLayers, type Demo } from "./demos.ts";
 import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
+import { isSong, Line, nameOf } from "./queue.ts";
 import { readTags } from "./tags.ts";
 
 export const TABS = ["match", "crate", "stack", "tune", "export", "account", "keys"] as const;
@@ -79,6 +80,8 @@ export interface DeckState {
   splitUpTo: number;
   playing: boolean;
   view: "deck" | "section";
+  /** what the layers are made of in the deck view */
+  look: "rock" | "glass";
   fly: boolean;
   why: boolean;
   pads: "moments" | "loops" | "sections";
@@ -103,7 +106,7 @@ export const freshStrips = () => Object.fromEntries(STEMS.map((s) => [s, strip()
 
 export const deck = new Store<DeckState>({
   song: null, phase: "empty", base: null, corrections: {}, analysis: null, levels: null, relief: null, total: 0, work: null, splitUpTo: 0,
-  playing: false, view: "deck", fly: false, why: false, pads: "moments", loop: null, cue: 0,
+  playing: false, view: "deck", look: "rock", fly: false, why: false, pads: "moments", loop: null, cue: 0,
   strips: freshStrips(), master: 0.85, clicks: true, drawer: false, tab: "crate", notice: null, ask: null, cracks: 0, crate: 0,
 });
 
@@ -178,8 +181,11 @@ class Controls {
     this.quieten();
     this.parts = Promise.resolve(null);
     this.loading?.abort();
-    this.splitter?.postMessage({ type: "cancel" } satisfies ToSplitter);
-    this.listener?.postMessage({ type: "cancel" } satisfies ToListener);
+    // a song in the background keeps the workers until the deck needs them itself
+    if (!this.line.active) {
+      this.splitter?.postMessage({ type: "cancel" } satisfies ToSplitter);
+      this.listener?.postMessage({ type: "cancel" } satisfies ToListener);
+    }
     this.incoming = { split: [0, 0], listen: [0, 0] };
     this.job++;
     this.loading = new AbortController();
@@ -224,12 +230,38 @@ class Controls {
   private silent = false;
   private early = false;
 
+  /** Songs that wait their turn in the background. */
+  readonly line = new Line({
+    busy: () => !!deck.get().work || !!deck.get().ask || deck.get().phase === "loading",
+    decode: (data) => this.player.ctx.decodeAudioData(data),
+    splitter: (m, t) => this.tellSplitter(m, t),
+    listener: (m, t) => this.tellListener(m, t),
+    models: MODELS,
+    saved: (id) => {
+      deck.set((s) => ({ crate: s.crate + 1 }));
+      void mirror(id).catch(() => {});
+    },
+  });
+
+  /** One song goes on the deck. Of many, the first goes on the deck and the rest wait in line. */
+  openFiles(files: File[]) {
+    const songs = files.filter(isSong);
+    if (!songs.length) return this.notice(files.length ? "No audio files in there." : null);
+    // a deck that is busy or playing is left alone when many arrive
+    const free = songs.length === 1 || !(deck.get().playing || deck.get().work);
+    if (free) void this.openFile(songs[0]);
+    const rest = songs.slice(free ? 1 : 0);
+    if (!rest.length) return;
+    this.line.add(rest);
+    deck.set({ drawer: true, tab: "crate" });
+    this.notice(`${rest.length} ${rest.length === 1 ? "song" : "songs"} in line. Keep this tab open while they are split.`, 9000);
+  }
+
   async openFile(file: File) {
-    if (!/^(audio|video)\//.test(file.type) && !/\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff|webm|mp4)$/i.test(file.name)) return this.notice(`${file.name} is not an audio file.`);
+    if (!isSong(file)) return this.notice(`${file.name} is not an audio file.`);
     if (file.size > MAX_BYTES) return this.notice("That file is over 250 MB. Use a shorter or compressed version.");
     const signal = this.reset(), job = this.job;
-    const name = file.name.replace(/\.[^.]+$/, "").replace(/_/g, " ");
-    const [artist, title] = name.includes(" - ") ? [name.split(" - ")[0], name.split(" - ").slice(1).join(" - ")] : ["", name];
+    const [artist, title] = nameOf(file.name);
     deck.set({ song: { id: `file-${job}`, title, artist, source: "file", fileName: file.name, duration: 0 }, work: { text: "Reading the file", progress: null, eta: null, device: null } });
     const data = await file.arrayBuffer();
     const id = await hashFile(data), tags = readTags(data);
@@ -262,6 +294,7 @@ class Controls {
     deck.set((s) => ({ song: { ...s.song!, id, duration: buffer.duration }, total: buffer.duration, phase: "solid", work: { text: "Loading the splitter", progress: null, eta: null, device: null } }));
     const here = () => {
       deck.set({ ask: null });
+      this.line.stepBack();
       this.tellSplitter({ type: "split", job, left, right, modelBase: MODELS() }, [left.buffer, right.buffer]);
       this.tellListener({ type: "ready", job, modelBase: MODELS() });
     };
@@ -329,6 +362,7 @@ class Controls {
       const [l, r] = await this.player.read(k, 0, frames);
       stems[s] = l.map((v, i) => (v + r[i]) / 2);
     }
+    this.line.stepBack();
     const raw = await new Promise<Float32Array>((ok, no) => {
       this.onDna = (m) => {
         if (m.type === "download") return onProgress(`Fetching the listening model, once · ${Math.round(m.loaded / 1e6)}${m.total ? ` of ${Math.round(m.total / 1e6)}` : ""} MB`, m.total ? m.loaded / m.total : null);
@@ -355,6 +389,7 @@ class Controls {
     w.onmessage = (e: MessageEvent<FromWorker>) => this.receive(e.data);
     w.onerror = (e) => {
       deck.set({ work: null });
+      this.line.stepBack();
       this.notice(`The splitter stopped. ${e.message ?? ""}`);
       gone();
     };
@@ -362,6 +397,7 @@ class Controls {
   }
 
   private receive(m: FromWorker) {
+    if (this.line.hear(m)) return;
     if (m.job === DNA_JOB) {
       if (m.type === "dna" || m.type === "download") this.onDna?.(m);
       return;
@@ -716,6 +752,13 @@ class Controls {
   }
   guestLevel(s: Stem) {
     return this._player?.level(GUEST + STEMS.indexOf(s)) ?? { l: 0, r: 0, peak: 0 };
+  }
+
+  setLook(look: "rock" | "glass") {
+    deck.set({ look });
+    try {
+      localStorage.setItem("strata-look", look);
+    } catch {} // a browser that keeps nothing starts with rock again
   }
 
   setMaster(v: number) {
