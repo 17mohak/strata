@@ -56,7 +56,7 @@ your word on deploying.
 
 # Working notes
 
-Branch: `stem-deck`.
+Branch: `main`.
 
 ## Rebuild or evolve: rebuild
 

@@ -26,7 +26,7 @@ Done on 28 December 2026: they are at https://huggingface.co/m0hak/strata-models
 
 ## 4. Deploying
 
-The site is built from the branch `stem-deck`, folder `frontend`, on Vercel, at strata.mohak.codes.
+The site is built from the branch `main`, folder `frontend`, on Vercel, at strata.mohak.codes.
 
 ## 5. Accounts between devices: done, two checks left
 
