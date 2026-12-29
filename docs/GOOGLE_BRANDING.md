@@ -1,0 +1,48 @@
+# Google's sign-in screen: Strata's name and logo
+
+Groundwork for [the Drive plan](DRIVE_PLAN.md). Nothing here switches Google sign-in on. Google's rules were read on 29 December 2026:
+[branding](https://support.google.com/cloud/answer/15549049), [brand check](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification),
+[requirements](https://support.google.com/cloud/answer/13464321), [test and production](https://support.google.com/cloud/answer/15549945),
+[Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+
+## What people will see
+
+- Before Google's brand check: only the domain, no name and no logo.
+- After it: **Strata** and its logo, with links to the privacy policy and terms. The support address shows when the name is pressed.
+- Supabase's address appears only if Google sends people back to Supabase. The plan sends them back to strata.mohak.codes, so it must stay that way.
+
+## Settled, marked *(check)* in the plan
+
+- `drive.file` is non-sensitive. It needs the brand check and no security review.
+- The brand check is mostly automatic and takes minutes. If a person has to look, 2 to 3 working days.
+- An app left in Testing loses Drive access after 7 days, so it has to be In production.
+
+## Order
+
+1. **The site** (built, on the branch `google-ready`): `/about`, `/privacy`, `/terms`, and a home page that says what Strata is and links to them
+   without scripts. A home page without the app's name in its text is a common reason for failing.
+2. **Search Console**: add `mohak.codes` as a *Domain* property and put its TXT record into Cloudflare. Use the Google account that will own the project.
+3. **Google Cloud**: a new project, then Google Auth Platform with the answers below, audience *External*.
+4. **Publish app**, then **Verify branding**, and publish the branding when it is ready.
+
+Leave for later: the web client and its secret. Google deletes clients that go unused for 6 months, and the secret has no use before the
+feature exists. Also the Drive API and the `drive.file` scope: Google wants scopes that match what the app really does. Neither changes the name or
+the logo. Changing the name, logo or links later means another brand check.
+
+## Answers for the form
+
+| | |
+|---|---|
+| App name | Strata |
+| User support email | Has to be the signed-in Google address or a Google Group. **Everyone can see it on the sign-in screen** |
+| Logo | [google/logo-120.png](google/logo-120.png), 120 x 120 |
+| Home page | https://strata.mohak.codes/about |
+| Privacy policy | https://strata.mohak.codes/privacy |
+| Terms | https://strata.mohak.codes/terms |
+| Authorized domain | mohak.codes |
+| Developer contact | hey@mohak.codes |
+
+## When Drive is built
+
+- Remove "being prepared and is not switched on yet" from `/about` and `/privacy`, and check that every sentence there matches what was built.
+- Change the lines about where sound is kept, and the texts in the account panel.

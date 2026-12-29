@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { account, deleteAccount, sendLink, signInWithCode, signOut, syncNow } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
+import { SmallPrint } from "./Hello";
 import { sound } from "@/lib/state/sound";
 import { useStore } from "@/lib/state/store";
 
@@ -107,6 +108,7 @@ export function AccountTray() {
           </>
         ) : !user ? <p>The sound comes along too, for accounts that were given room for it.</p> : <p>Sound never leaves this device. On another one the song is listed, and plays once you drop its file there.</p>}
         <p className="fine">Everything on the deck works signed out too.</p>
+        <SmallPrint />
       </fieldset>
       {standIn && (
         <fieldset className="standin">

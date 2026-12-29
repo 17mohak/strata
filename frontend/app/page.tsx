@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Device } from "@/components/Device";
+import { Hello } from "@/components/Hello";
 import { Pocket } from "@/components/Pocket";
 import { controls } from "@/lib/state/deck";
 
@@ -18,7 +19,7 @@ export default function Page() {
     void controls.start();
   }, []);
   const input = useRef<HTMLInputElement>(null);
-  if (small === null) return <main className="table" />;
+  if (small === null) return <Hello />;
   if (!small) return <Device />;
   // A small window on a computer can split songs like a big one. A phone cannot, so it is not offered there.
   return (
