@@ -5,6 +5,15 @@ Groundwork for [the Drive plan](DRIVE_PLAN.md). Nothing here switches Google sig
 [requirements](https://support.google.com/cloud/answer/13464321), [test and production](https://support.google.com/cloud/answer/15549945),
 [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
 
+## Done on 29 December 2026
+
+Google verified the name and logo, and they are published. The project is **Strata**, ID `strata-519210`, without billing, in the owner's Google account;
+the app is External and In production. mohak.codes is proven by a TXT record in Cloudflare, which has to stay.
+
+- Changing the name, logo, links or domains there means another check.
+- No client, secret, Drive API or scope exists yet. They belong to building the feature, in this same project.
+- The dashboard's sign-in uses another project, "Mohak Mandwani". Leave it alone.
+
 ## What people will see
 
 - Before Google's brand check: only the domain, no name and no logo.
