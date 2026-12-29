@@ -200,6 +200,9 @@ art/                    the hardware, as Blender scripts
 
 ## Models, data and licences
 
+The code in this repository is licensed under [AGPL-3.0](LICENSE): you can use and change it, and if you run a changed version as a
+service, you publish your source too. The models, the datasets and the demo songs below keep their own terms.
+
 <details>
 <summary><b>What it is built on, and the demo songs</b></summary>
 <br>
