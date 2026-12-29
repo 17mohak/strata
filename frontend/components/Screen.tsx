@@ -7,6 +7,7 @@ import { controls, deck } from "@/lib/state/deck";
 import { useStore } from "@/lib/state/store";
 import { clock, dryLine, whyLine } from "@/lib/text";
 import { setRecordSource } from "@/lib/work/record";
+import { Told } from "./Told";
 
 /** The glass. Holds the display and every gesture made on it. */
 export function Screen({ names = false, onTap }: { /** write the layer names where no faders below do it */ names?: boolean; onTap?: () => void } = {}) {
@@ -157,6 +158,7 @@ export function Screen({ names = false, onTap }: { /** write the layer names whe
           <b>{work.text.toUpperCase()}{work.progress !== null && !work.text.includes("MB") ? ` ${Math.round(work.progress * 100)}%` : ""}</b>
           {work.eta !== null && work.eta > 1 && <span>{clock(work.eta)} left</span>}
           {work.device && <span>{work.device.kind === "gpu" ? `on your graphics chip${work.device.name ? ` (${work.device.name})` : ""}` : `on your processor, ${work.device.threads} threads. A browser with WebGPU is several times faster.`}</span>}
+          {song?.source === "file" && /^(Fetching the splitter|Setting up|Loading the splitter|Splitting)/.test(work.text) && <Told />}
           {work.progress !== null && <i style={{ transform: `scaleX(${work.progress})` }} />}
         </div>
       )}

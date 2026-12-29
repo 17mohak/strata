@@ -1,5 +1,5 @@
 /**
- * Every picture in the README, taken from the running app with the demo songs: node harness/with-app.mjs harness/media.mjs [split fill phone fight needle mixes]
+ * Every picture in the README, taken from the running app with the demo songs: node harness/with-app.mjs harness/media.mjs [split fill phone fight needle mixes about]
  * "fill" puts a demo's four layers back together, drops that file on the deck and films it being split, twelve times as fast. It needs the models.
  */
 import fs from "node:fs";
@@ -49,6 +49,12 @@ if (wants("fill")) {
     opened = Date.now() / 1000;
     await wait(4500);
   }, 700, 55, 4, (t) => (t < opened - 1.5 ? 12 : 1));
+}
+if (wants("about")) { // for app/about
+  const p = await open({ width: 1440, height: 740 });
+  await press(p); await wait(4500); await drop(p, 0.4); await wait(5000);
+  await p.screenshot({ path: "../frontend/public/about-deck.jpg", type: "jpeg", quality: 88 });
+  await p.close();
 }
 if (["fight", "needle", "mixes"].some(wants)) {
   const p = await open();

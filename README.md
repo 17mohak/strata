@@ -73,7 +73,7 @@ for sound. On an iPhone, add it to the home screen and it opens like an app.
 | **Tune** | Correct the grid, key, sections and drops by hand. Corrections go into every export |
 | **Export** | Stems as WAV, rekordbox XML, markers for Premiere and Resolve, a link, a video of the split |
 | **Crate** | Drop one song, many, or a whole folder. They are split one after another while you keep playing |
-| **Yours** | Songs stay on your device unless you choose otherwise. Accounts are optional. Visits are counted without cookies |
+| **Yours** | Songs are split on your device. Titles are counted, without names attached, and you can turn that off. Accounts are optional. Visits are counted without cookies |
 
 Space plays, X splits, V changes the view, 1 to 4 solo. The KEYS tab has the rest, and every control can be reached from the keyboard.
 

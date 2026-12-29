@@ -8,6 +8,7 @@ import type { FromWorker, ToListener, ToSplitter } from "../work/protocol.ts";
 import { getSong, hashFile, putSong, saveAudio, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 import { readTags } from "./tags.ts";
+import { countSong } from "./titles.ts";
 
 export interface Waiting {
   key: number;
@@ -137,8 +138,12 @@ export class Line {
 
     const left = buffer.getChannelData(0).slice(), right = buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0).slice();
     const layers = STEMS.map((): Pcm => [new Int16Array(n), new Int16Array(n)]);
-    const { analysis, levels } = await this.work(key, left, right, layers);
+    const { analysis, levels } = await this.work(key, left, right, layers).catch((e) => {
+      if (!(e instanceof SteppedBack)) countSong(tags, false);
+      throw e;
+    });
     window.mohakTrack?.("split");
+    countSong(tags, true, analysis.grid.bpm, analysis.key.camelot);
     this.mark(key, { text: "Putting it in the crate", progress: null });
     const [artist, title] = nameOf(file.name);
     await putSong({ id, title: tags.title ?? title, artist: tags.title ? (tags.artist ?? artist) : artist, fileName: file.name, added: Date.now(), analysis, levels, corrections: known?.corrections ?? {}, cue: known?.cue ?? 0, audio: false, ...(known?.dna ? { dna: known.dna } : {}) });

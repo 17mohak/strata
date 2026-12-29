@@ -3,6 +3,7 @@ import { controls, deck, TABS } from "@/lib/state/deck";
 import { useStore } from "@/lib/state/store";
 import { AccountTray } from "./AccountTray";
 import { CrateTray } from "./CrateTray";
+import { SmallPrint } from "./Hello";
 import { ExportTray } from "./ExportTray";
 import { MatchTray } from "./MatchTray";
 import { StackTray } from "./StackTray";
@@ -17,6 +18,7 @@ export function Drawer({ onLoad }: { onLoad: () => void }) {
         controls.sound("slide");
         deck.set({ drawer: !open });
       }} />
+      {!open && <SmallPrint />}
       <div className="tray" inert={!open}>
         <nav role="tablist" aria-label="Drawer">
           {TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => {
