@@ -20,7 +20,7 @@ import { useKeys } from "./useKeys";
 const Screws = () => <>{[0, 1, 2, 1].map((n, i) => <i key={i} className={`screw s${i}`} style={{ backgroundImage: `url(/hw/screw_${n}.webp)` }} aria-hidden />)}</>;
 
 export function Device() {
-  const phase = useStore(deck, (s) => s.phase), playing = useStore(deck, (s) => s.playing), view = useStore(deck, (s) => s.view), fly = useStore(deck, (s) => s.fly);
+  const phase = useStore(deck, (s) => s.phase), playing = useStore(deck, (s) => s.playing), view = useStore(deck, (s) => s.view);
   const why = useStore(deck, (s) => s.why), master = useStore(deck, (s) => s.master), song = useStore(deck, (s) => s.song), ready = useStore(deck, (s) => !!s.analysis), work = useStore(deck, (s) => s.work);
   const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand);
   const [over, setOver] = useState(false);
@@ -77,9 +77,8 @@ export function Device() {
               <Key size="split" tone="lit" lit={canSplit} className={canSplit ? "calling" : ""} disabled={!(canSplit || phase === "open")} onClick={() => (open ? controls.close() : controls.crack())} title={open ? "Close the layers (X)" : "Split the song into its layers (X)"} aria-label={open ? "Close the layers" : "Split the song into its layers"}>
                 {work && phase === "solid" && !ready ? <b className="busy">{work.progress !== null ? `${Math.round(work.progress * 100)}%` : "WAIT"}</b> : open ? "CLOSE" : "SPLIT"}
               </Key>
-              <Toggle on={view === "section"} onChange={(v) => deck.set({ view: v ? "section" : "deck", ...(v ? { fly: false } : {}) })} left="DECK" right="SECTION" label="Main screen" />
+              <Toggle on={view === "section"} onChange={(v) => deck.set({ view: v ? "section" : "deck" })} left="DECK" right="SECTION" label="Main screen" />
               <div className="slides">
-                <Slide on={fly} onChange={(v) => deck.set({ fly: v, ...(v ? { view: "deck" } : {}) })}>FLY</Slide>
                 <Slide on={why} onChange={(v) => deck.set({ why: v })}>WHY IT HITS</Slide>
                 {guest && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })} label={`Faders move ${hand === "b" ? guest.title : song?.title}`}>FADE SONG 2</Slide>}
               </div>
@@ -91,8 +90,10 @@ export function Device() {
             <Pads />
           </div>
         </div>
+        <canvas className="spill" aria-hidden />
         <Drawer onLoad={pick} />
       </div>
+      <i className="dark" aria-hidden />
     </main>
   );
 }

@@ -6,7 +6,7 @@ import { controls, deck } from "@/lib/state/deck";
 export const KEYS: [string, string][] = [
   ["Space", "Play or pause"], ["C", "Cue"], ["← →", "One bar back or on (Shift: four)"], ["N  B", "Next or previous moment"],
   ["1 2 3 4", "Solo a layer (Shift: mute)"], ["L", "Loop four bars, or leave the loop"], ["[  ]", "Halve or double the loop"],
-  ["X", "Split or close"], ["V", "Deck or cross-section"], ["F", "Fly"], ["W", "Why it hits"], ["O", "Open a file"], ["D", "Drawer"],
+  ["X", "Split or close"], ["V", "Deck or close-up"], ["W", "Why it hits"], ["O", "Open a file"], ["D", "Drawer"],
 ];
 
 export function useKeys(pick: () => void) {
@@ -34,7 +34,7 @@ export function useKeys(pick: () => void) {
         "]": () => s.loop && s.loop.bars < 64 && controls.setLoop({ ...s.loop, bars: s.loop.bars * 2 }),
         x: () => (open ? controls.close() : controls.crack()),
         v: () => (controls.sound("toggle"), deck.set({ view: s.view === "deck" ? "section" : "deck" })),
-        f: () => deck.set({ fly: !s.fly, view: "deck" }), w: () => deck.set({ why: !s.why }), o: pick, d: () => deck.set({ drawer: !s.drawer }),
+        w: () => deck.set({ why: !s.why }), o: pick, d: () => deck.set({ drawer: !s.drawer }),
         escape: () => (s.drawer ? deck.set({ drawer: false }) : s.loop && controls.setLoop(null)),
       };
       const f = act[e.key.toLowerCase()];

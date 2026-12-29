@@ -81,9 +81,6 @@ export interface DeckState {
   splitUpTo: number;
   playing: boolean;
   view: "deck" | "section";
-  /** what the layers are made of in the deck view */
-  look: "rock" | "glass";
-  fly: boolean;
   why: boolean;
   pads: "moments" | "loops" | "sections";
   loop: Loop | null;
@@ -96,8 +93,6 @@ export interface DeckState {
   notice: string | null;
   /** a question only the person can answer, with what each key does */
   ask: { text: string; keys: { name: string; go: () => void }[] } | null;
-  /** counts cracks, so the stage can run the animation once per crack */
-  cracks: number;
   /** counts changes to the crate, so lists know to read it again */
   crate: number;
 }
@@ -107,8 +102,8 @@ export const freshStrips = () => Object.fromEntries(STEMS.map((s) => [s, strip()
 
 export const deck = new Store<DeckState>({
   song: null, phase: "empty", base: null, corrections: {}, analysis: null, levels: null, relief: null, total: 0, work: null, splitUpTo: 0,
-  playing: false, view: "deck", look: "rock", fly: false, why: false, pads: "moments", loop: null, cue: 0,
-  strips: freshStrips(), master: 0.85, clicks: true, drawer: false, tab: "crate", notice: null, ask: null, cracks: 0, crate: 0,
+  playing: false, view: "deck", why: false, pads: "moments", loop: null, cue: 0,
+  strips: freshStrips(), master: 0.85, clicks: true, drawer: false, tab: "crate", notice: null, ask: null, crate: 0,
 });
 
 /** Fader travel to gain: unity at the top, a console-like taper, silence at the bottom. */
@@ -140,6 +135,8 @@ class Controls {
   private job = 0;
   private loading: AbortController | null = null;
   private noticeTimer = 0;
+  /** Where in the song each layer comes back when SPLIT starts a song that stood still, in STEMS order. null when the music simply plays on. */
+  enter: number[] | null = null;
 
   /** Created on first use in the browser. An AudioContext may exist before a gesture; it just stays silent. */
   get player(): Player {
@@ -191,7 +188,7 @@ class Controls {
     this.loading = new AbortController();
     this.silent = false;
     this.player.play(false);
-    deck.set({ playing: false, phase: "loading", base: null, corrections: {}, analysis: null, levels: null, relief: null, total: 0, work: null, splitUpTo: 0, loop: null, cue: 0, fly: false, strips: freshStrips(), notice: null, ask: null });
+    deck.set({ playing: false, phase: "loading", base: null, corrections: {}, analysis: null, levels: null, relief: null, total: 0, work: null, splitUpTo: 0, loop: null, cue: 0, strips: freshStrips(), notice: null, ask: null });
     return this.loading.signal;
   }
 
@@ -593,12 +590,13 @@ class Controls {
     if (s.phase !== "solid" || !s.analysis) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, { player } = this;
     player.wake();
-    deck.set({ phase: "cracking", cracks: s.cracks + 1, view: "deck", fly: false });
+    const from = byHand && !s.playing && !this.silent && s.song && choose(player.peaks, s.analysis.grid, s.song.duration, s.analysis.events.filter((e) => e.kind === "drop").map((e) => e.time), this.position);
+    this.enter = from ? STEMS.map((_, k) => from.at + k * from.step) : null;
+    deck.set({ phase: "cracking", view: "deck" });
     if (s.song?.source === "file") {
       player.gain(MIX, 0, 60);
       this.applyMix(60);
     }
-    const from = byHand && !s.playing && !this.silent && s.song && choose(player.peaks, s.analysis.grid, s.song.duration, s.analysis.events.filter((e) => e.kind === "drop").map((e) => e.time), this.position);
     if (from) {
       const brake = Math.max(0.3, BREAK - player.lag), { strips } = deck.get();
       if (s.loop) this.setLoop(null);
@@ -612,7 +610,7 @@ class Controls {
   close() {
     if (deck.get().phase !== "open") return;
     this.sound("toggle");
-    deck.set({ phase: "solid", strips: freshStrips(), fly: false });
+    deck.set({ phase: "solid", strips: freshStrips() });
     this.applyMix(120);
   }
 
@@ -620,7 +618,7 @@ class Controls {
   toSolid() {
     if (deck.get().playing) this.toggle();
     this.setLoop(null);
-    deck.set({ phase: "solid", strips: freshStrips(), fly: false, view: "deck", drawer: false });
+    deck.set({ phase: "solid", strips: freshStrips(), view: "deck", drawer: false });
     this.applyMix(5);
   }
 
@@ -764,13 +762,6 @@ class Controls {
   }
   guestLevel(s: Stem) {
     return this._player?.level(GUEST + STEMS.indexOf(s)) ?? { l: 0, r: 0, peak: 0 };
-  }
-
-  setLook(look: "rock" | "glass") {
-    deck.set({ look });
-    try {
-      localStorage.setItem("strata-look", look);
-    } catch {} // a browser that keeps nothing starts with rock again
   }
 
   setMaster(v: number) {

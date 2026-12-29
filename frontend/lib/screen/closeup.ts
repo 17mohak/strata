@@ -9,9 +9,9 @@ import { STEMS, type Relief, type Stem } from "../engine/types.ts";
 import { audible, controls, deck, taper, type DeckState } from "../state/deck.ts";
 import { stack } from "../state/stack.ts";
 import { clock } from "../text.ts";
-import { AMBER, COLOUR, LAYERS, RED } from "./palette.ts";
+import { AMBER, LAMP, LAYERS, RED, TEAL } from "./palette.ts";
 
-const DIM = "#9a958b", ROCK = "#a39e94", STRIP = 40, RULER = 26, FOOT = 20, HEAD = 0.36, NAMES: Record<Stem, string> = { vocals: "VOCALS", other: "OTHER", bass: "BASS", drums: "DRUMS" };
+const DIM = "#7d958f", STRIP = 40, RULER = 26, FOOT = 20, HEAD = 0.36, NAMES: Record<Stem, string> = { vocals: "VOCALS", other: "OTHER", bass: "BASS", drums: "DRUMS" };
 export const TOP = STRIP + RULER;
 type Write = (s: string, x: number, y: number, colour: string, size?: number, weight?: number, align?: CanvasTextAlign) => void;
 
@@ -44,7 +44,7 @@ export class Closeup {
   draw(g: CanvasRenderingContext2D, s: DeckState, play: number, w: number, h: number, write: Write) {
     const a = s.analysis, px = w / this.span, x = (t: number) => (t - play) * px + w * HEAD, t0 = play - this.span * HEAD, t1 = t0 + this.span, low = h - FOOT, alpha = g.globalAlpha;
     const both = stack.get(), guest = both.guest && s.phase === "open" ? both : null, solid = s.phase === "solid" || s.phase === "cracking";
-    g.fillStyle = "#080a0a";
+    g.fillStyle = "#050807";
     g.fillRect(0, 0, w, h);
 
     // --- lanes
@@ -57,21 +57,24 @@ export class Closeup {
     const { peaks } = controls.player;
     let loudest = 1;
     for (let k = 0; k < STEMS.length; k++) loudest = Math.max(loudest, peaks.top(k), peaks.top(GUEST + k));
-    if (single) this.lane(g, peaks.of(MIX)!, peaks.top(MIX), TOP + H / 2, H * 0.4, 1, 1, ROCK, 1, x, t0, t1, px, w);
+    if (single) this.lane(g, peaks.of(MIX)!, peaks.top(MIX), TOP + H / 2, H * 0.4, 1, 1, TEAL, 1, x, t0, t1, px, w);
     else LAYERS.forEach((name, i) => {
       const k = STEMS.indexOf(name), mid = TOP + (i + 0.5) * H, half = H / 2 - 5, own = peaks.of(k);
       // a layer that is only a trace stays small, whatever its own loudest moment is
       const top = (slot: number) => Math.max(peaks.top(slot), loudest * 0.3);
       const see = (strips: DeckState["strips"]) => (solid ? 1 : audible(strips, name) ? 0.3 + 0.7 * taper(strips[name].level) : 0.13);
-      if (own) this.lane(g, own, top(k), mid, half, 1, guest ? 0 : 1, solid ? ROCK : COLOUR[name], see(s.strips), x, t0, t1, px, w);
+      if (own) this.lane(g, own, top(k), mid, half, 1, guest ? 0 : 1, solid ? TEAL : LAMP[name], see(s.strips), x, t0, t1, px, w);
       else if (s.relief) this.sketch(g, s.relief, name, mid, half, x, t0, t1, w, see(s.strips));
       const second = guest && peaks.of(GUEST + k);
-      if (second) this.lane(g, second, top(GUEST + k), mid, half, 0, 1, COLOUR[name], see(guest.strips) * 0.8, x, t0, t1, px, w);
+      if (second) this.lane(g, second, top(GUEST + k), mid, half, 0, 1, LAMP[name], see(guest.strips) * 0.8, x, t0, t1, px, w);
       g.globalAlpha = alpha;
       g.fillStyle = "rgba(255,255,255,.16)";
       g.fillRect(0, mid - 0.5, w, 1);
     });
     g.globalAlpha = alpha;
+    // the lanes are rows of lamps, like the tubes
+    g.fillStyle = "#050807";
+    for (let y = TOP + 3; y < low; y += 4) g.fillRect(0, y, w, 1);
 
     // --- where two songs fight
     if (guest) for (const c of guest.clashes) {
@@ -93,7 +96,7 @@ export class Closeup {
           g.fillRect(Math.round(x0), STRIP, 1, low - STRIP);
         }
         const name = sec.label.toUpperCase() + (sec.confidence < 0.4 ? "?" : "");
-        if (x1 - Math.max(0, x0) > name.length * 8 + 14) write(name, Math.max(8, x0 + 6), STRIP + 12, big ? AMBER : "#d8d3c8", 10.5);
+        if (x1 - Math.max(0, x0) > name.length * 8 + 14) write(name, Math.max(8, x0 + 6), STRIP + 12, big ? AMBER : "#cfe6df", 10.5);
       }
       for (const e of a.events) if (e.kind === "drop") this.flag(g, x(e.time), TOP, `DROP ${e.index}`, low, w, write);
       let free = -99;
@@ -104,7 +107,7 @@ export class Closeup {
         if (cx > 0) g.fillRect(cx, low + 4, 1, FOOT - 8);
         const at = Math.max(4, cx + 5);
         if (at > free && ce - at > 14) {
-          write(c.label, at, h - 6, c.confidence > 0.45 ? "#cfc9bd" : "#77736b", 10, 500);
+          write(c.label, at, h - 6, c.confidence > 0.45 ? "#b9d2cb" : "#5f746e", 10, 500);
           free = at + c.label.length * 7;
         }
       }
@@ -131,7 +134,7 @@ export class Closeup {
     if (!single) LAYERS.forEach((name, i) => {
       g.fillStyle = "rgba(8,10,10,.78)";
       g.fillRect(0, TOP + i * H + 4, 66, 17);
-      write(NAMES[name], 8, TOP + i * H + 16, solid ? "#d8d3c8" : COLOUR[name], 10.5);
+      write(NAMES[name], 8, TOP + i * H + 16, solid ? "#cfe6df" : LAMP[name], 10.5);
     });
 
     // --- the needle
@@ -170,7 +173,7 @@ export class Closeup {
   /** A shared link has no sound to look at, only the rough outline that came with it. */
   private sketch(g: CanvasRenderingContext2D, r: Relief, name: Stem, mid: number, half: number, x: (t: number) => number, t0: number, t1: number, w: number, see: number) {
     const l = r.level[name], base = g.globalAlpha;
-    g.fillStyle = COLOUR[name];
+    g.fillStyle = LAMP[name];
     g.globalAlpha = base * see * 0.7;
     for (let i = Math.max(0, Math.floor(t0 * r.rate)); i < Math.min(l.length, t1 * r.rate); i++) {
       const v = l[i] ** 0.6 * half;
@@ -238,7 +241,7 @@ export class Closeup {
       q.scale(r, r);
       LAYERS.forEach((name, i) => {
         const l = s.relief!.level[name], step = 2;
-        q.fillStyle = solid ? ROCK : COLOUR[name];
+        q.fillStyle = solid ? TEAL : LAMP[name];
         for (let x = 0; x < wide; x += step) {
           let v = 0;
           for (let j = Math.floor((x / wide) * l.length); j < Math.min(l.length, ((x + step) / wide) * l.length); j++) if (l[j] > v) v = l[j];
@@ -249,7 +252,7 @@ export class Closeup {
       Object.assign(k, { of: s.relief, w: wide, solid });
     }
     const x = (t: number) => (t / total) * w;
-    g.fillStyle = "#030404";
+    g.fillStyle = "#030605";
     g.fillRect(0, 0, w, STRIP);
     if (s.relief && k.canvas) g.drawImage(k.canvas, 0, 0, wide, STRIP);
     g.fillStyle = "rgba(3,4,4,.5)";

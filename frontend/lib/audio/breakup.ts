@@ -6,9 +6,15 @@
 import type { Grid } from "../engine/types.ts";
 import { PEAK_RATE, type Peaks } from "./peaks.ts";
 
-/** seconds from the key to the moment the rock breaks; the picture uses the same */
+/** seconds from the key to the moment the display breaks open; the picture uses the same */
 export const BREAK = 0.62;
 const ORDER = [0, 1, 2, 3]; // drums, bass, other, vocals: STEMS order
+
+/** Time between two layers coming in: a beat, or half or two of them where the beat is slow or quick. */
+export const stepOf = (grid: Grid) => {
+  const beat = 60 / grid.bpm;
+  return beat > 0.52 ? beat / 2 : beat < 0.27 ? beat * 2 : beat;
+};
 
 export interface Stretch {
   /** where it starts, in seconds, and the time between two entries */
@@ -21,7 +27,7 @@ export interface Stretch {
  * Someone who has already gone somewhere in the song stays there, on the nearest bar line.
  */
 export function choose(peaks: Peaks, grid: Grid, duration: number, drops: number[], now = 0): Stretch | null {
-  const beat = 60 / grid.bpm, step = beat > 0.52 ? beat / 2 : beat < 0.27 ? beat * 2 : beat, length = step * 9;
+  const step = stepOf(grid), length = step * 9;
   if (now > 1) {
     const at = grid.downbeats.map((i) => grid.beats[i]).filter((t) => t !== undefined).reduce((a, b) => (Math.abs(b - now) < Math.abs(a - now) ? b : a), now + 1e6);
     return at < duration - length ? { at, step } : null;

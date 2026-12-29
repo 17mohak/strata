@@ -141,6 +141,23 @@ export class Player {
     return { stream: out.stream, stop: () => this.node?.disconnect(out) };
   }
 
+  private ear: { node: AnalyserNode; bins: Uint8Array<ArrayBuffer> } | null = null;
+  /** What sounds right now in n bands, 0 to 1, low to high. For a song that has not been measured yet. */
+  spectrum(n: number): number[] | null {
+    if (!this.node) return null;
+    if (!this.ear) {
+      const node = new AnalyserNode(this.ctx, { fftSize: 4096, smoothingTimeConstant: 0.6, minDecibels: -80, maxDecibels: -18 });
+      this.node.connect(node);
+      this.ear = { node, bins: new Uint8Array(node.frequencyBinCount) };
+    }
+    const { node, bins } = this.ear, hz = (i: number) => 40 * 400 ** (i / n); // 40 Hz to 16 kHz
+    node.getByteFrequencyData(bins);
+    return Array.from({ length: n }, (_, i) => {
+      const a = Math.floor((hz(i) / this.ctx.sampleRate) * 4096), z = Math.max(a + 1, Math.floor((hz(i + 1) / this.ctx.sampleRate) * 4096));
+      return Math.max(...bins.subarray(a, z)) / 255;
+    });
+  }
+
   /** How often the sound ran dry since the page opened, where the browser tells (Chrome does). */
   get gaps(): number | null {
     return (this.ctx as AudioContext & { playbackStats?: { underrunEvents: number } }).playbackStats?.underrunEvents ?? null;

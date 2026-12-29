@@ -9,27 +9,27 @@
 
 <br><br>
 
-<img src="docs/media/split.webp" alt="One solid block of rock cracks open into four coloured layers while the song plays" width="100%">
+<img src="docs/media/split.webp" alt="One teal wall of lamps cracks open into four glass tubes, and each layer of the song lights its own in its own colour" width="100%">
 
 </div>
 
 Strata is a stem deck that lives in a browser tab. Your own graphics chip splits a song into **drums, bass, vocals and everything
-else**, and each one becomes a layer of rock you can fly over, solo, loop and mix. It finds the beat, the sections, the drops, the key
-and the chords. Then it tells you what goes with the song, lays a second one on top, and shows you where the two fight.
+else**. Its display is four glass tubes locked together: press SPLIT and they are thrown apart, and each layer lights its own. Solo them,
+loop them, mix them. It finds the beat, the sections, the drops, the key and the chords. Then it tells you what goes with the song, lays a second one on top, and shows you where the two fight.
 
 ## Things to try
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/media/fly.webp" alt="Flying low along glass layers towards a glowing drop gate, with a countdown in bars" width="100%">
-<h4>Fly through it</h4>
-Skim along your song in rock or glass, and watch the next drop come at you, counted down in bars.
+<img src="docs/media/fill.webp" alt="Amber lamps fill the display from left to right while a song is split, then the full wall cracks open" width="100%">
+<h4>Feed it a song</h4>
+Every lamp stands for a piece of your song and burns once that piece is split. When the wall is full, it cracks open. (Shown twelve times as fast.)
 </td>
 <td width="50%" valign="top">
-<img src="docs/media/fight.jpg" alt="Two songs stacked. Where two voices meet, the rock burns red" width="100%">
+<img src="docs/media/fight.jpg" alt="Two songs in the same tubes, one from the foot and one from the top. Where they clash the lamps burn red" width="100%">
 <h4>Make two songs fight</h4>
-Lay a second song on top, bars locked and tempo matched. Where two voices or two bass lines clash, the rock burns red until you fade one out.
+Lay a second song on top, bars locked and tempo matched. It hangs from the top of the same tubes. Where two voices or two bass lines clash, the lamps burn red until you fade one out.
 </td>
 </tr>
 <tr>
@@ -48,14 +48,14 @@ What mixes with it, what sounds like it layer by layer, and a map of 1,355 openl
 
 ## In your pocket
 
-<img align="right" src="docs/media/phone.webp" alt="The phone deck: four layers run towards you like lanes, each above its own fader" width="270">
+<img align="right" src="docs/media/phone.webp" alt="The phone deck: four tubes, each above its own fader" width="270">
 
-On a phone the song stands up and runs at you: **four lanes, each right above its own fader.** Drops arrive as glowing gates. Mute a
-layer and its lane goes dark.
+The same machine, one panel at a time: **four tubes, each right above its own fader.** The next drop is counted down in bars. Mute a
+layer and its tube goes dark.
 
-- **Tap** the picture and it fills the screen
-- **Drag** the road to move through the song
-- **Pinch** to see more bars, or fewer
+- **Tap** the display and it fills the screen
+- **Drag** across it to pull the song along like tape
+- **Pinch** in SECTION to see more of the song, or less
 - **Scratch** with your thumb on the jog wheel
 - **Turn it sideways** for the wide view
 
@@ -163,7 +163,7 @@ it would be 2%, and with the songs shuffled it is 2%.
 
 - Importing into Premiere Pro and DaVinci Resolve. rekordbox 7.2.17 was: titles, cues and grids arrive correctly.
 - Cloud splitting on Modal. The service ran on one computer with the real splitter behind it.
-- Phones beyond one. The owner signed in on an iPhone in Safari and played a song from the account there. The four lanes came after that and were
+- Phones beyond one. The owner signed in on an iPhone in Safari and played a song from the account there. The new display came after that and was
   tried with simulated fingers at five screen sizes (`engine/harness/phone.mjs`). No Android phone and no Firefox yet.
 
 </details>
@@ -187,7 +187,7 @@ for speed (Chrome or Edge). Without WebGPU it splits on the processor, a few tim
 ```
 frontend/lib/engine     the engine: separation, grid, sections, drops, chords, key, fingerprints
 frontend/lib/audio      the audio thread
-frontend/lib/screen     the picture: three.js and GLSL
+frontend/lib/screen     the display: tubes, lamps and the close-up, on a plain canvas
 frontend/lib/export     rekordbox, Premiere, Resolve, WAV, ZIP, links
 frontend/lib/mix        laying one song over another, time stretching
 frontend/lib/cloud      client for the cloud splitter in cloud/

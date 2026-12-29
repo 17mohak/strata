@@ -15,14 +15,14 @@ crate, a second song on top, corrections, exports and the account.
 ## What works
 
 - **The deck.** Split, solo, mute, faders, loops on bar lines, jog wheel, jumps to every drop, vocal entry and section. 60 frames a second or
-  more. It fits every window from a small phone to an ultrawide screen. Phones get the same deck one panel at a time:
+  more. The main screen is a fluorescent display of four glass tubes that SPLIT unlocks. It fits every window from a small phone to an ultrawide screen. Phones get the same deck one panel at a time:
   mixer, pads, jog, sign-in, your songs, match, stack, tune and share. Only splitting needs a computer.
 - **Your own songs.** A 2:23 song was split, analysed and open after 58 seconds, in a clean Chrome on this laptop's built-in graphics. It is
   saved in the crate and opens again in under a second.
-- **A second song on top.** Bars lock, tempo follows, and two voices or bass lines at once glow red until you fade one out.
+- **A second song on top.** Bars lock, tempo follows, and two voices or bass lines at once burn red in their tube until you fade one out.
 - **Matches.** What mixes with the song, what sounds like it by layer, and a map. 1,355 openly licensed songs so far.
 - **Exports.** WAV, rekordbox, Premiere, Resolve, a link and a video of the split. rekordbox was tested in the real program.
-- **Without WebGPU** it splits on the processor, or asks before using the cloud. **Without 3D graphics** there is a plain view.
+- **Without WebGPU** it splits on the processor, or asks before using the cloud.
 
 ## What is a stand-in, or not tested
 
@@ -80,6 +80,8 @@ benchmarks, so the published numbers describe the code visitors get.
 | No separate voice model | Mel-Band RoFormer leaked less in numbers (5 and 18 dB on two songs without singing). The owner heard no clear gain on four songs |
 | Library from the Free Music Archive | Apple's terms allow previews only to promote its store |
 | CLAP per layer for matches | Its verdict on one layer can be shown as a reason. Apache licence, 34 MB |
+| The main screen is a display the machine could really have, not a 3D picture of rock | The owner found that rock and glass did not belong on it. Four tubes, fixed lamps, and the machine itself opens at the split. It needs no 3D library and takes 2 to 4 ms a frame |
+| A song being split fills the display lamp by lamp | The owner's idea. The share that is lit is the share that is split |
 | The cloud asks first | The crate promises that nothing is uploaded |
 | Demos: Running Free first | The owner's choice. Pierlo came out: odd voice, and possibly a sample of the Chic song |
 
@@ -93,6 +95,7 @@ benchmarks, so the published numbers describe the code visitors get.
 - Levels per bar are in spectral units, up to about +50 dB. The demo files once stored them with a ceiling of 37.5, which made every bar
   equally loud and the clash strengths wrong.
 - A Hugging Face dataset may number its genres by their place in a list, not by the original ids. The first library plan was 56% rock because of that.
+- The first CSS transform on the case made Chrome redraw all of it: the split froze for half a second at the crack. The case keeps a layer of its own now (`will-change`).
 - The WebGPU build of the runtime handles one call at a time. A second call meanwhile, even for another model, can hang both.
 - Where a browser blocks nested workers the runtime waits for its threads for ever. The app asks first and then uses one thread.
 - A browser may accept a video format and record sound without a picture. The recorder checks the file before handing it over.
