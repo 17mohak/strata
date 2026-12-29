@@ -208,6 +208,8 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 /* ---- words: the home page before the deck is there, and the links that are always on it */
 .hello { display: grid; place-content: center; text-align: center; } .hello div { max-width: 34rem; padding: 1.5rem; font: 500 16px/1.6 var(--label), Arial, sans-serif; }
 .hello h1 { font: 900 40px/1.1 var(--label), Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.04em; } .hello p { margin: 0.8rem 0 1.4rem; opacity: 0.85; } .hello nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 1.4rem; }
+.told { font-size: max(10px, calc(var(--u) * 11)); line-height: 1.4; opacity: 0.85; } .told button, .crate .told button { display: inline; width: auto; padding: 0; background: none; box-shadow: none; font: inherit; color: var(--amber); text-decoration: underline; text-underline-offset: 3px; }
+.work .told { flex: 1 1 100%; text-align: center; pointer-events: auto; } .crate .told { display: block; padding: calc(var(--u) * 7) calc(var(--u) * 14) 0; white-space: normal; } .leaf .told, .exports .told { font-size: 12.5px; }
 .smallprint { display: flex; gap: 1.4em; font: 600 max(10px, calc(var(--u) * 11)) / 1 var(--label), Arial, sans-serif; } .smallprint a { color: #d8d4ca; text-decoration: none; padding: 0.5em 0; } .smallprint a:hover { text-decoration: underline; }
 .drawer > .smallprint { position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 0); text-shadow: 0 -1px 0 #000c; }
 .exports .smallprint { font-size: 13px; }

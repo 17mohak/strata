@@ -44,5 +44,6 @@ the logo. Changing the name, logo or links later means another brand check.
 
 ## When Drive is built
 
+- A song loaded from Drive must not reach `lib/state/titles.ts`. Google limits what its data may be used for, and `/privacy` says it is left out.
 - Remove "being prepared and is not switched on yet" from `/about` and `/privacy`, and check that every sentence there matches what was built.
 - Change the lines about where sound is kept, and the texts in the account panel.

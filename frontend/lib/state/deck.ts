@@ -20,7 +20,8 @@ import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio,
 import { dropSound, fetchSound, sound } from "./sound.ts";
 import { Store } from "./store.ts";
 import { isSong, Line, nameOf } from "./queue.ts";
-import { readTags } from "./tags.ts";
+import { readTags, type Tags } from "./tags.ts";
+import { countSong, startTitles } from "./titles.ts";
 
 export const TABS = ["match", "crate", "stack", "tune", "export", "account", "keys"] as const;
 export type Tab = (typeof TABS)[number];
@@ -138,6 +139,8 @@ class Controls {
   /** bytes on their way to each worker, so one honest total is shown */
   private incoming = { split: [0, 0], listen: [0, 0] };
   private job = 0;
+  /** what the file on the deck says about itself, for counting it once it is split */
+  private tags: Tags = {};
   private loading: AbortController | null = null;
   private noticeTimer = 0;
 
@@ -265,6 +268,7 @@ class Controls {
     const data = await file.arrayBuffer();
     const id = await hashFile(data), tags = readTags(data);
     if (signal.aborted) return;
+    this.tags = tags;
     if (tags.title) deck.set((s) => ({ song: s.song && { ...s.song, title: tags.title!, artist: tags.artist ?? s.song.artist } }));
     const known = await getSong(id).catch(() => undefined);
     if (known && ((await this.openStored(known, signal)) || (await this.openAccount(known, signal)))) return;
@@ -436,6 +440,7 @@ class Controls {
       case "failed":
         deck.set({ work: null });
         this.notice(`Could not split this song. ${m.message}`, 12000);
+        countSong(this.tags, false);
         break;
     }
   }
@@ -464,6 +469,7 @@ class Controls {
     this.settle(base, old?.corrections ?? {});
     this.crack(false);
     window.mohakTrack?.("split");
+    countSong(this.tags, true, base.analysis.grid.bpm, base.analysis.key.camelot);
     const entry = { id: song.id, title: song.title, artist: song.artist, fileName: song.fileName ?? "", added: Date.now(), ...base, corrections: old?.corrections ?? {}, cue: 0, audio: false };
     try {
       await putSong(entry);
@@ -559,6 +565,7 @@ class Controls {
 
   /** Whatever the address asks for: a shared analysis, a demo by name, or the first demo. */
   async start() {
+    startTitles();
     const url = new URL(location.href), byLink = url.searchParams.has("token_hash");
     void startAccount(() => !!deck.get().work || this.line.active).then((problem) => {
       if (problem) this.notice(problem);

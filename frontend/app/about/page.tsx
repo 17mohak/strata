@@ -14,7 +14,7 @@ export default function About() {
       </figure>
       <h2>What it does</h2>
       <ul>
-        <li><b>Splits songs on your own computer.</b> Your music is not uploaded to be split.</li>
+        <li><b>Splits songs on your own computer.</b> Your music is split on your device, not on a server. Titles are counted, without names attached, and you can turn that off.</li>
         <li><b>Listens.</b> It finds the beat, the sections, the drops, the key and the chords, and marks them so that you can jump to them.</li>
         <li><b>Finds what goes together.</b> It suggests songs that mix well, and shows where two songs get in each other&rsquo;s way.</li>
         <li><b>Hands your work on.</b> Save the layers as WAV files, or take cue points and markers to DJ and video software.</li>
