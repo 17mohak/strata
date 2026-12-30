@@ -32,6 +32,8 @@ export interface StretcherOptions {
    * voice hides many drum hits. The splice points are shared by all channels either way.
    */
   onsetChannels?: readonly number[];
+  /** How far a handover may look to either side, in ms. Twice this has to hold one wave of the lowest note. Default 13, for 40 Hz. */
+  search?: number;
 }
 
 export class StemStretcher {
@@ -85,7 +87,7 @@ export class StemStretcher {
   #loud = 0;                       // energy of the whole mix, falling slowly after a loud moment
   #block = 0;
 
-  constructor({ channels, sampleRate, onsetChannels = [] }: StretcherOptions) {
+  constructor({ channels, sampleRate, onsetChannels = [], search = 13 }: StretcherOptions) {
     const ms = (t: number): number => Math.round(t * sampleRate / 1000);
     if (onsetChannels.some((c) => !Number.isInteger(c) || c < 0 || c >= channels)) throw new RangeError("No such onset channel");
     this.#channels = channels;
@@ -95,7 +97,7 @@ export class StemStretcher {
     this.#sudden = onsetChannels.length ? 2.5 : 6;
     this.#piece = ms(40);
     this.#fade = ms(10);
-    this.#search = ms(13);         // 26 ms in all, one full wave at 40 Hz
+    this.#search = ms(search);
     this.#lockFade = ms(3);
     this.#lead = ms(4);
     this.#attack = ms(10);
