@@ -16,6 +16,8 @@ import { waysTo } from "./layers.ts";
 import { allSongs, asShown } from "./library.ts";
 import { fetchGuest, hand, inKey, place, places, small, stack, takeOff, whenReady } from "./stack.ts";
 import { Store } from "./store.ts";
+import { keep } from "./save.ts";
+import { makeClip } from "../work/clip.ts";
 
 /** A song that could be the voice or the beat. */
 export interface Choice extends Side {
@@ -34,8 +36,10 @@ export interface MashState {
   stage: "off" | "loading" | "clash" | "breath" | "on";
   work: { text: string; progress: number | null } | null;
   mash: Mash | null;
+  /** the clip of the drop: how much of it is made, and then the file */
+  clip: { done: number; file: File | null } | null;
 }
-export const mash = new Store<MashState>({ songs: [], voice: null, beat: null, stage: "off", work: null, mash: null });
+export const mash = new Store<MashState>({ songs: [], voice: null, beat: null, stage: "off", work: null, mash: null, clip: null });
 export const chosen = (s: MashState, part: "voice" | "beat") => s.songs.find((c) => c.id === s[part]) ?? null;
 
 // ------------------------------------------------------------ choosing
@@ -94,10 +98,14 @@ export const stripsOf = (scene: Scene): { a: Strips; b: Strips } =>
   scene === "clash" ? { a: freshStrips(), b: freshStrips() } : { a: only(["vocals"]), b: only(scene === "on" ? ["drums", "bass", "other"] : []) };
 /** Two whole songs are louder than one, so they step back until the drop. */
 const BACK = 0.62;
-/** The level of every slot in a scene. */
-export function levelsOf(scene: Scene, trim: number): { slot: number; value: number }[] {
-  const { a, b } = stripsOf(scene), dim = scene === "clash" ? BACK : 1, value = (x: Strips, s: Stem) => (audible(x, s) ? taper(x[s].level) * dim : 0);
+/** The level of every slot for two rows of faders, and in a scene. */
+export function mixed(a: Strips, b: Strips, trim: number, dim = 1): { slot: number; value: number }[] {
+  const value = (x: Strips, s: Stem) => (audible(x, s) ? taper(x[s].level) * dim : 0);
   return STEMS.flatMap((s, k) => [{ slot: k, value: value(a, s) }, { slot: GUEST + k, value: value(b, s) * 10 ** (trim / 20) }]);
+}
+export function levelsOf(scene: Scene, trim: number) {
+  const { a, b } = stripsOf(scene);
+  return mixed(a, b, trim, scene === "clash" ? BACK : 1);
 }
 /** A drum on the beat must find its layer open. */
 const EARLY = 0.006;
@@ -128,7 +136,7 @@ export async function go() {
   takeOff();
   controls.player.wake();
   if (deck.get().playing) controls.toggle();
-  mash.set({ stage: "loading", mash: null });
+  mash.set({ stage: "loading", mash: null, clip: null });
   work(`Fetching ${voice.title}`);
   try {
     const host = lift(voice, signal), fetch = () => fetchGuest(beat.id, signal, (p) => mash.get().stage === "loading" && !deck.get().work && work(`Fetching ${beat.title}`, p));
@@ -149,7 +157,7 @@ export async function go() {
   } catch (e) {
     if (signal.aborted) return;
     takeOff();
-    mash.set({ stage: "off", work: null, mash: null });
+    mash.set({ stage: "off", work: null, mash: null, clip: null });
     controls.notice((e as Error).message);
   }
 }
@@ -187,13 +195,13 @@ function begin(t: Times, trim: number) {
   const { player } = controls;
   controls.setLoop(null);
   deck.set({ strips: stripsOf("clash").a });
-  mash.set({ stage: "clash", work: null });
   controls.seek(t.start);
   if (deck.get().phase === "solid") {
     controls.crack(false);
     controls.enter = STEMS.map(() => t.start); // every tube lights as soon as they are apart
   }
   deck.set({ view: "deck", playing: true });
+  mash.set({ stage: "clash", work: null });
   for (const { slot, value } of levelsOf("clash", trim)) player.gain(slot, value, 5);
   player.due((["breath", "on"] as const).flatMap((scene) => levelsOf(scene, trim).map((l) => ({ ...l, at: (scene === "on" ? t.drop : t.breath) - EARLY }))));
   player.play(true);
@@ -203,10 +211,21 @@ function begin(t: Times, trim: number) {
     stack.set({ strips: b });
     mash.set({ stage: scene });
   };
+  let there = false;
+  const begun = performance.now();
   watch = window.setInterval(() => {
     const at = controls.position, { stage } = mash.get();
+    // the player needs a moment to get there
+    there ||= at >= t.start - 0.1 && at < t.drop;
+    if (!there && performance.now() - begun < 1500) return;
     if (at >= t.start - 0.5 && at < t.breath) return;
-    if (at >= t.breath && at < t.drop) return void (stage === "clash" && put("breath"));
+    if (at >= t.breath && at < t.drop) {
+      if (stage !== "clash") return;
+      put("breath");
+      // a pause on the way settles what was still to come, so it is said again
+      for (const { slot, value } of levelsOf("breath", trim)) player.gain(slot, value, 5);
+      return player.due(levelsOf("on", trim).map((l) => ({ ...l, at: t.drop - EARLY })));
+    }
     // the drop, or someone went elsewhere in the song: from here on the mixer is theirs
     stop();
     put("on");
@@ -223,20 +242,64 @@ export function swap() {
 export function end() {
   run?.abort();
   stop();
-  if (deck.get().playing) controls.toggle();
+  const { stage } = mash.get(), over = stage !== "off" && stage !== "loading";
+  mash.set({ stage: "off", work: null, mash: null, clip: null });
   takeOff();
-  mash.set({ stage: "off", work: null, mash: null });
+  if (!over) return;
+  if (deck.get().playing) controls.toggle();
+  controls.setStrips(freshStrips());
   if (deck.get().phase === "open") controls.close();
 }
 
-// Anything that takes the second song off ends the mashup too: another song on the deck, or a button elsewhere.
-stack.subscribe(() => {
+// Whatever else takes the second song off, or closes the layers, ends the mashup too.
+for (const s of [deck, stack]) s.subscribe(() => {
   const { stage } = mash.get();
-  if (stack.get().guest || stage === "off" || stage === "loading") return;
-  stop();
-  mash.set({ stage: "off", work: null, mash: null });
-  if (deck.get().phase === "open") {
-    deck.set({ strips: freshStrips() });
-    STEMS.forEach((_, k) => controls.player.gain(k, 1, 60));
-  }
+  if (stage !== "off" && stage !== "loading" && (!stack.get().guest || deck.get().phase === "solid")) end();
 });
+
+// ------------------------------------------------------------ the clip
+
+/** The mixer as it stands, to know whether a clip still shows it. */
+const mixer = () => JSON.stringify([deck.get().strips, stack.get().strips, stack.get().trim]);
+let clipped = "";
+for (const s of [deck, stack]) s.subscribe(() => {
+  if (mash.get().clip?.file && clipped !== mixer()) mash.set({ clip: null });
+});
+
+/** Fifteen seconds from one bar before the drop, with the faders as they stand now. */
+export async function film() {
+  const { mash: m, stage, songs, voice: v, beat: b, clip } = mash.get(), voice = songs.find((c) => c.id === v), beat = songs.find((c) => c.id === b), { analysis, strips, song } = deck.get(), both = stack.get();
+  if (!m || stage !== "on" || clip || !voice || !beat || !analysis || song?.id !== v || both.guest?.id !== b) return;
+  const { signal } = run!, t = timesOf(m), from = Math.max(0, barTime(analysis.grid, m.plan.aBar - 1)), of = (c: Choice) => ({ title: c.title, artist: c.artist, demo: DEMOS.find((d) => d.id === c.id) });
+  const scene = (name: Scene, at: number) => ({ at: at - EARLY, ...stripsOf(name), levels: levelsOf(name, both.trim) });
+  clipped = mixer();
+  mash.set({ clip: { done: 0, file: null } });
+  try {
+    // the beat may still be on its way through the worker
+    while (stack.get().work && (stack.get().work!.progress ?? 0) * (both.span[1] - both.span[0]) < from + 16 - t.start) {
+      await new Promise((r) => setTimeout(r, 150));
+      signal.throwIfAborted();
+    }
+    const file = await makeClip({
+      voice: of(voice), beat: of(beat), from, drop: t.drop,
+      scenes: [scene("clash", from + EARLY), scene("breath", t.breath), { at: t.drop - EARLY, a: strips, b: both.strips, levels: mixed(strips, both.strips, both.trim) }],
+    }, (done) => mash.set({ clip: { done, file: null } }), signal);
+    signal.throwIfAborted();
+    mash.set({ clip: { done: 1, file } });
+    window.mohakTrack?.("export");
+    if (!canSend(file)) keep(file);
+  } catch (e) {
+    if (signal.aborted) return;
+    mash.set({ clip: null });
+    controls.notice((e as Error).message, 9000);
+  }
+}
+/** A phone hands the file to another app. Everything else saves it. */
+export const canSend = (file: File) => small() && !!navigator.canShare?.({ files: [file] });
+/** Browsers open the sheet only for a finger that has just been on the glass, so this is a key of its own. */
+export async function send(file: File) {
+  if (!canSend(file)) return keep(file);
+  await navigator.share({ files: [file] }).catch((e: Error) => {
+    if (e.name !== "AbortError") keep(file);
+  });
+}

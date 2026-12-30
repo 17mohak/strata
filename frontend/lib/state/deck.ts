@@ -23,7 +23,7 @@ import { isSong, Line, nameOf } from "./queue.ts";
 import { readTags, type Tags } from "./tags.ts";
 import { countSong, startTitles } from "./titles.ts";
 
-export const TABS = ["match", "crate", "stack", "tune", "export", "account", "keys"] as const;
+export const TABS = ["match", "crate", "mash", "stack", "tune", "export", "account", "keys"] as const;
 export type Tab = (typeof TABS)[number];
 
 export type Phase =
@@ -733,6 +733,10 @@ class Controls {
   private applyMix(ms = 8) {
     const { strips } = deck.get();
     STEMS.forEach((s, k) => this.player.gain(k, audible(strips, s) ? taper(strips[s].level) : 0, ms));
+  }
+  setStrips(strips: Record<Stem, Strip>) {
+    deck.set({ strips });
+    this.applyMix();
   }
   setLevel(s: Stem, level: number) {
     deck.set((d) => ({ strips: { ...d.strips, [s]: { ...d.strips[s], level: Math.max(0, Math.min(1, level)) } } }));

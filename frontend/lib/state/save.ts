@@ -20,6 +20,8 @@ function download(name: string, parts: BlobPart[], type: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+export const keep = (file: File) => download(file.name, [file], file.type);
+
 const baseName = () => {
   const s = deck.get().song!;
   return safeName([s.artist, s.title].filter(Boolean).join(" - "));

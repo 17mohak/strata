@@ -22,7 +22,7 @@ const Screws = () => <>{[0, 1, 2, 1].map((n, i) => <i key={i} className={`screw 
 export function Device() {
   const phase = useStore(deck, (s) => s.phase), playing = useStore(deck, (s) => s.playing), view = useStore(deck, (s) => s.view);
   const why = useStore(deck, (s) => s.why), master = useStore(deck, (s) => s.master), song = useStore(deck, (s) => s.song), ready = useStore(deck, (s) => !!s.analysis), work = useStore(deck, (s) => s.work);
-  const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand);
+  const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand), mashed = useStore(stack, (s) => s.drop !== null);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const pick = useCallback(() => input.current?.click(), []);
@@ -80,7 +80,7 @@ export function Device() {
               <Toggle on={view === "section"} onChange={(v) => deck.set({ view: v ? "section" : "deck" })} left="DECK" right="SECTION" label="Main screen" />
               <div className="slides">
                 <Slide on={why} onChange={(v) => deck.set({ why: v })}>WHY IT HITS</Slide>
-                {guest && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })} label={`Faders move ${hand === "b" ? guest.title : song?.title}`}>FADE SONG 2</Slide>}
+                {guest && !mashed && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })} label={`Faders move ${hand === "b" ? guest.title : song?.title}`}>FADE SONG 2</Slide>}
               </div>
             </div>
             {LAYERS.slice(2).map((s, i) => <Strip key={s} stem={s} index={i + 3} />)}

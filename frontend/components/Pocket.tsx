@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LAYERS } from "@/lib/screen/palette";
 import { account } from "@/lib/state/account";
 import { controls, deck, type Tab } from "@/lib/state/deck";
+import { mash } from "@/lib/state/mash";
 import { stack } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
 import { clock } from "@/lib/text";
@@ -11,6 +12,7 @@ import { CrateTray } from "./CrateTray";
 import { ExportTray } from "./ExportTray";
 import { Jog } from "./Jog";
 import { Key } from "./Key";
+import { MashTray } from "./MashTray";
 import { MatchTray } from "./MatchTray";
 import { Pads } from "./Pads";
 import { Screen } from "./Screen";
@@ -22,7 +24,7 @@ import { useTick } from "./tick";
 import { TuneTray } from "./TuneTray";
 
 const PANELS = [["mixer", "MIXER"], ["pads", "PADS"], ["jog", "JOG"]] as const;
-const SHEETS: [Tab, string][] = [["crate", "SONGS"], ["match", "MATCH"], ["stack", "STACK"], ["tune", "TUNE"], ["export", "SHARE"]];
+const SHEETS: [Tab, string][] = [["crate", "SONGS"], ["mash", "MASH"], ["match", "MATCH"], ["stack", "STACK"], ["tune", "TUNE"], ["export", "SHARE"]];
 
 /** Held sideways a phone has everything beside the screen, upright below it. */
 const SIDEWAYS = "(orientation: landscape) and (max-height: 600px)";
@@ -93,7 +95,7 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
   const phase = useStore(deck, (s) => s.phase), playing = useStore(deck, (s) => s.playing), ready = useStore(deck, (s) => !!s.song?.duration), known = useStore(deck, (s) => !!s.analysis);
   const view = useStore(deck, (s) => s.view), why = useStore(deck, (s) => s.why), clicks = useStore(deck, (s) => s.clicks);
   const sheet = useStore(deck, (s) => s.drawer), tab = useStore(deck, (s) => s.tab), user = useStore(account, (s) => s.user);
-  const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand);
+  const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand), mashed = useStore(stack, (s) => s.drop !== null);
   const sideways = useSyncExternalStore(turned, () => matchMedia(SIDEWAYS).matches, () => false), upright = !sideways;
   const [big, setBig] = useState(false), grow = () => {
     controls.sound("slide");
@@ -101,6 +103,16 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
   };
   const [panel, setPanel] = useState<(typeof PANELS)[number][0]>("mixer");
   useAwake(playing);
+  // the drop deserves the whole glass, and the keys for it are there
+  useEffect(() => {
+    let was = mash.get().stage;
+    const off = mash.subscribe(() => {
+      const { stage } = mash.get();
+      if (stage !== was && stage === "clash") setBig(true);
+      was = stage;
+    });
+    return () => void off();
+  }, []);
   const open = phase === "open" || phase === "cracking", canSplit = phase === "solid" && known;
   const toggle = (t: Tab) => {
     controls.sound("slide");
@@ -161,7 +173,8 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
             <div className="scroll" key={tab}>
               {tab === "crate" && <CrateTray onLoad={onLoad} open={sheet} />}
               {tab === "match" && <MatchTray open={sheet} />}
-              {tab === "stack" && guest && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })}>MIXER MOVES SONG 2</Slide>}
+              {tab === "mash" && <MashTray open={sheet} />}
+              {tab === "stack" && guest && !mashed && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })}>MIXER MOVES SONG 2</Slide>}
               {tab === "stack" && <StackTray open={sheet} />}
               {tab === "tune" && <TuneTray />}
               {tab === "export" && <ExportTray />}

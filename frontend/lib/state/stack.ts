@@ -247,11 +247,11 @@ export function takeOff() {
   onReady = null;
   held = null;
   worker?.postMessage({ type: "forget" } satisfies ToStretch);
-  if (stack.get().guest) {
-    controls.clearGuest();
-    controls.extend(deck.get().song?.duration ?? 0);
-  }
-  stack.set(EMPTY());
+  const was = stack.get().guest;
+  stack.set(EMPTY()); // first, because the deck below tells everyone that it changed, and that would end up here again
+  if (!was) return;
+  controls.clearGuest();
+  controls.extend(deck.get().song?.duration ?? 0);
 }
 
 export function mixGuest(ms = 8) {
@@ -261,6 +261,21 @@ export function mixGuest(ms = 8) {
 export function setGuestStrip(s: Stem, patch: Partial<Strip>) {
   stack.set((d) => ({ strips: { ...d.strips, [s]: { ...d.strips[s], ...patch } } }));
   mixGuest();
+}
+/** Whose layer a channel strip moves. In a mashup every layer has one owner, so the strips are simply those of what is heard. */
+export const owner = (s: StackState, stem: Stem): "a" | "b" => (s.drop === null ? s.hand : stem === "vocals" ? "a" : "b");
+/** One key of a channel strip. A solo in a mashup silences the other song too. */
+export function pressStrip(stem: Stem, key: "mute" | "solo", only = false) {
+  const both = stack.get(), theirs = owner(both, stem) === "b", on = !(theirs ? both : deck.get()).strips[stem][key];
+  if (key === "solo" && both.drop !== null) {
+    const patch = (x: Record<Stem, Strip>) => Object.fromEntries(STEMS.map((k) => [k, { ...x[k], solo: k === stem ? on : !only && x[k].solo }])) as Record<Stem, Strip>;
+    controls.setStrips(patch(deck.get().strips));
+    stack.set((d) => ({ strips: patch(d.strips) }));
+    return mixGuest();
+  }
+  if (theirs) setGuestStrip(stem, { [key]: on });
+  else if (key === "solo") controls.solo(stem, only);
+  else controls.mute(stem);
 }
 export function trimGuest(trim: number) {
   stack.set({ trim: Math.max(-12, Math.min(12, trim)) });
@@ -279,7 +294,7 @@ export function listen() {
 let host: { id?: string; analysis: Analysis | null } = { analysis: null };
 deck.subscribe(() => {
   const { song, analysis, levels, phase } = deck.get(), was = host;
-  if (phase === "solid" && stack.get().guest) return takeOff();
+  if (phase === "solid" && stack.get().guest && stack.get().drop === null) return takeOff();
   if (song?.id === was.id && analysis === was.analysis) return;
   host = { id: song?.id, analysis };
   const { guest } = stack.get();

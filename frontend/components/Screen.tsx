@@ -4,9 +4,13 @@ import { barTime, nearestBar } from "@/lib/engine/metre";
 import type { SongEvent } from "@/lib/engine/types";
 import { Display } from "@/lib/screen/display";
 import { controls, deck } from "@/lib/state/deck";
+import { DEMOS } from "@/lib/state/demos";
+import { mash } from "@/lib/state/mash";
+import { stack } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
 import { clock, dryLine, whyLine } from "@/lib/text";
 import { setRecordSource } from "@/lib/work/record";
+import { MashBar } from "./MashBar";
 import { Told } from "./Told";
 
 /** The glass. Holds the display and every gesture made on it. */
@@ -15,8 +19,14 @@ export function Screen({ names = false, onTap }: { /** write the layer names whe
   const [event, setEvent] = useState<SongEvent | null>(null);
   const [fps, setFps] = useState<string | null>(null);
   const view = useStore(deck, (s) => s.view), phase = useStore(deck, (s) => s.phase), song = useStore(deck, (s) => s.song);
-  const why = useStore(deck, (s) => s.why), work = useStore(deck, (s) => s.work), notice = useStore(deck, (s) => s.notice), ask = useStore(deck, (s) => s.ask);
-  const demo = song?.demo, named = useRef(names);
+  const why = useStore(deck, (s) => s.why), busy = useStore(deck, (s) => s.work), notice = useStore(deck, (s) => s.notice), ask = useStore(deck, (s) => s.ask);
+  const fitting = useStore(mash, (s) => s.work), mashed = useStore(mash, (s) => s.stage !== "off" && s.stage !== "loading"), guest = useStore(stack, (s) => s.guest?.id);
+  const work = busy ?? (fitting && { ...fitting, eta: null, device: null }), demos = [song?.demo, DEMOS.find((d) => d.id === guest)].filter((d) => !!d), named = useRef(names);
+  useEffect(() => {
+    // on glass that is not wide the bar lies under the tubes
+    const bar = mashed ? host.current?.querySelector<HTMLElement>(".mashbar") : null;
+    if (display.current) display.current.foot = bar && getComputedStyle(bar).display !== "none" && getComputedStyle(bar).bottom === "0px" ? bar.offsetHeight : 0;
+  }, [mashed, names]);
   useEffect(() => {
     named.current = names;
     if (display.current) display.current.names = names;
@@ -27,7 +37,7 @@ export function Screen({ names = false, onTap }: { /** write the layer names whe
     let shown: SongEvent | null = null, count = 0;
     d.names = named.current;
     setRecordSource(d);
-    if (showFps) Object.assign(window, { stage: d, strata: { controls, deck } }); // handles for testing by hand
+    if (showFps) Object.assign(window, { stage: d, strata: { controls, deck, stack, mash } }); // handles for testing by hand
     d.onFrame = (v) => {
       // the caption: the latest moment, for as long as four bars after it
       const a = deck.get().analysis;
@@ -162,17 +172,18 @@ export function Screen({ names = false, onTap }: { /** write the layer names whe
           {work.progress !== null && <i style={{ transform: `scaleX(${work.progress})` }} />}
         </div>
       )}
-      {!work && event && (
+      {!work && event && !mashed && (
         <div className="readout caption">
           <b>{dryLine(event)}</b>
           {why && whyLine(event) && <span>{whyLine(event)}</span>}
         </div>
       )}
-      {demo && !work && (
+      {!!demos.length && !work && (
         <p className="readout credit">
-          <a href={demo.sourceUrl} target="_blank" rel="noreferrer">{demo.title}, {demo.artist}</a> <a href={demo.licenceUrl} target="_blank" rel="noreferrer">{demo.licence}</a>
+          {demos.map((demo) => <span key={demo.id}><a href={demo.sourceUrl} target="_blank" rel="noreferrer">{demo.title}, {demo.artist}</a> <a href={demo.licenceUrl} target="_blank" rel="noreferrer">{demo.licence}</a> </span>)}
         </p>
       )}
+      <MashBar />
       {ask && (
         <div className="readout ask-box" role="alertdialog" aria-label="A question">
           <p>{ask.text}</p>

@@ -5,6 +5,7 @@ import { AccountTray } from "./AccountTray";
 import { CrateTray } from "./CrateTray";
 import { SmallPrint } from "./Hello";
 import { ExportTray } from "./ExportTray";
+import { MashTray } from "./MashTray";
 import { MatchTray } from "./MatchTray";
 import { StackTray } from "./StackTray";
 import { TuneTray } from "./TuneTray";
@@ -28,6 +29,7 @@ export function Drawer({ onLoad }: { onLoad: () => void }) {
         </nav>
         {tab === "match" && <MatchTray open={open} />}
         {tab === "crate" && <CrateTray onLoad={onLoad} open={open} />}
+        {tab === "mash" && <MashTray open={open} />}
         {tab === "stack" && <StackTray open={open} />}
         {tab === "tune" && <TuneTray />}
         {tab === "export" && <ExportTray />}

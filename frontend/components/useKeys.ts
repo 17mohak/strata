@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { LAYERS } from "@/lib/screen/palette";
 import { controls, deck } from "@/lib/state/deck";
+import { pressStrip, stack } from "@/lib/state/stack";
 
 /** Every transport and mixer action from the keyboard. The list shown to people is KEYS below. */
 export const KEYS: [string, string][] = [
@@ -20,7 +21,8 @@ export function useKeys(pick: () => void) {
         const stem = LAYERS[+digit[1] - 1];
         if (open) {
           controls.sound("press");
-          if (e.shiftKey) controls.mute(stem);
+          if (stack.get().drop !== null) pressStrip(stem, e.shiftKey ? "mute" : "solo");
+          else if (e.shiftKey) controls.mute(stem);
           else controls.solo(stem);
         }
         return e.preventDefault();

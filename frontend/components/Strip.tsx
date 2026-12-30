@@ -3,7 +3,7 @@ import { useRef } from "react";
 import type { Stem } from "@/lib/engine/types";
 import { COLOUR } from "@/lib/screen/palette";
 import { controls, deck } from "@/lib/state/deck";
-import { setGuestStrip, stack } from "@/lib/state/stack";
+import { owner, pressStrip, setGuestStrip, stack } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
 import { Fader } from "./Fader";
 import { Key } from "./Key";
@@ -20,7 +20,7 @@ function Vu({ stem }: { stem: Stem }) {
   useTick((now, dt) => {
     const c = ref.current;
     if (!c) return;
-    const guest = stack.get().hand === "b", m = guest ? controls.guestLevel(stem) : controls.level(stem), s = st.current;
+    const guest = owner(stack.get(), stem) === "b", m = guest ? controls.guestLevel(stem) : controls.level(stem), s = st.current;
     // RMS plus a crest allowance reads like a peak programme meter
     [m.l, m.r].forEach((x, i) => {
       const db = x > 1e-5 ? 20 * Math.log10(x) + 9 : -90;
@@ -61,7 +61,7 @@ function Vu({ stem }: { stem: Stem }) {
 }
 
 export function Strip({ stem, index }: { stem: Stem; index: number }) {
-  const guest = useStore(stack, (s) => s.hand === "b"), theirs = useStore(stack, (s) => s.strips[stem]), ours = useStore(deck, (s) => s.strips[stem]);
+  const guest = useStore(stack, (s) => owner(s, stem) === "b"), theirs = useStore(stack, (s) => s.strips[stem]), ours = useStore(deck, (s) => s.strips[stem]);
   const strip = guest ? theirs : ours;
   const open = useStore(deck, (s) => s.phase === "open" || s.phase === "cracking");
   const name = stem.toUpperCase();
@@ -71,8 +71,8 @@ export function Strip({ stem, index }: { stem: Stem; index: number }) {
       <div className="well"><Vu stem={stem} /></div>
       <Fader value={strip.level} onChange={(v) => (guest ? setGuestStrip(stem, { level: v }) : controls.setLevel(stem, v))} label={`${name} level`} art={stem} disabled={!open} />
       <div className="keys">
-        <Key size="s" tone={stem} lit={strip.solo} disabled={!open} aria-pressed={strip.solo} aria-label={`Solo ${name}`} title={`Solo (${index})`} onClick={(e) => (guest ? setGuestStrip(stem, { solo: !strip.solo }) : controls.solo(stem, e.altKey))}>S</Key>
-        <Key size="s" tone="red" lit={strip.mute} disabled={!open} aria-pressed={strip.mute} aria-label={`Mute ${name}`} title={`Mute (Shift ${index})`} onClick={() => (guest ? setGuestStrip(stem, { mute: !strip.mute }) : controls.mute(stem))}>M</Key>
+        <Key size="s" tone={stem} lit={strip.solo} disabled={!open} aria-pressed={strip.solo} aria-label={`Solo ${name}`} title={`Solo (${index})`} onClick={(e) => pressStrip(stem, "solo", e.altKey)}>S</Key>
+        <Key size="s" tone="red" lit={strip.mute} disabled={!open} aria-pressed={strip.mute} aria-label={`Mute ${name}`} title={`Mute (Shift ${index})`} onClick={() => pressStrip(stem, "mute")}>M</Key>
       </div>
     </section>
   );
