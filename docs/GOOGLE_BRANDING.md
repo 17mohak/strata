@@ -11,7 +11,7 @@ Google verified the name and logo, and they are published. The project is **Stra
 the app is External and In production. mohak.codes is proven by a TXT record in Cloudflare, which has to stay.
 
 - Changing the name, logo, links or domains there means another check.
-- No client, secret, Drive API or scope exists yet. They belong to building the feature, in this same project.
+- No client, secret, Drive API or scope exists yet. How to make them, in this same project: [NEEDS_OWNER.md](NEEDS_OWNER.md), 5b.
 - The dashboard's sign-in uses another project, "Mohak Mandwani". Leave it alone.
 
 ## What people will see
@@ -51,8 +51,9 @@ the logo. Changing the name, logo or links later means another brand check.
 | Authorized domain | mohak.codes |
 | Developer contact | hey@mohak.codes |
 
-## When Drive is built
+## Since Drive is built
 
 - A song loaded from Drive must not reach `lib/state/titles.ts`. Google limits what its data may be used for, and `/privacy` says it is left out.
-- Remove "being prepared and is not switched on yet" from `/about` and `/privacy`, and check that every sentence there matches what was built.
-- Change the lines about where sound is kept, and the texts in the account panel.
+- `/about` and `/privacy` say "not switched on yet" until the site is built with Google's two settings, and describe what is built after that.
+  A change to what Strata asks Google for, keeps or sends has to be a change there too.
+- Google's button follows https://developers.google.com/identity/branding-guidelines: its own picture (`public/google-g.png`), white, "Continue with Google".

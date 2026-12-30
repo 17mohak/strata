@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { account } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
 import { DEMOS } from "@/lib/state/demos";
+import { drive } from "@/lib/state/drive";
 import { listCrate, type CrateEntry } from "@/lib/state/library";
 import { sound } from "@/lib/state/sound";
 import { queue } from "@/lib/state/queue";
@@ -14,6 +15,7 @@ import { Told } from "./Told";
 export function CrateTray({ onLoad, open }: { onLoad?: () => void; open: boolean }) {
   const song = useStore(deck, (s) => s.song), saved = useStore(deck, (s) => s.crate), arrived = useStore(account, (s) => s.arrived);
   const stored = useStore(sound, (s) => s.have), sending = useStore(sound, (s) => s.sending);
+  const mineIn = useStore(drive, (s) => s.have), lost = useStore(drive, (s) => s.lost), going = useStore(drive, (s) => s.sending);
   const line = useStore(queue, (q) => q.songs), waiting = line.filter((s) => s.state === "waiting").length;
   const user = useStore(account, (s) => s.user);
   const [mine, setMine] = useState<CrateEntry[]>([]);
@@ -21,6 +23,12 @@ export function CrateTray({ onLoad, open }: { onLoad?: () => void; open: boolean
   useEffect(() => {
     if (open) void listCrate().then(setMine, () => setMine([]));
   }, [open, saved, arrived]);
+  const where = (c: CrateEntry) => {
+    if (going === c.id) return ". Saving to your Google Drive";
+    if (sending === c.id) return ". Saving to your account";
+    if (c.id in lost) return c.audio ? ". No longer in your Google Drive" : ". No longer in your Google Drive. Drop the file again to hear it";
+    return c.audio ? "" : mineIn[c.id]?.split ? ". In your Google Drive" : c.id in stored ? ". In your account" : ". Drop the file again to hear it";
+  };
   const load = (f: () => Promise<void>) => () => {
     controls.sound("press");
     deck.set({ drawer: false });
@@ -47,7 +55,7 @@ export function CrateTray({ onLoad, open }: { onLoad?: () => void; open: boolean
         <li key={c.id}>
           <button type="button" aria-current={song?.id === c.id} onClick={load(() => controls.openCrate(c.id))}>
             <b>{c.title}</b><span>{c.artist || "Unknown artist"}</span>
-            <small>{Math.round(c.bpm * 10) / 10} BPM, {c.camelot}, {clock(c.duration)}{sending === c.id ? ". Saving to your account" : c.audio ? "" : c.id in stored ? ". In your account" : ". Drop the file again to hear it"}</small>
+            <small>{Math.round(c.bpm * 10) / 10} BPM, {c.camelot}, {clock(c.duration)}{where(c)}</small>
           </button>
           <button type="button" className="remove" aria-label={asking === c.id ? `Yes, remove ${c.title}` : `Remove ${c.title}`} onBlur={() => setAsking(null)} onClick={() => {
             controls.sound("detent");

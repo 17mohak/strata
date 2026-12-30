@@ -17,7 +17,9 @@ import { decodeShare } from "../export/shareLink.ts";
 import { account, flatRelief, mirror, startAccount, unmirror } from "./account.ts";
 import { DEMOS, loadAnalysis, loadLayers, type Demo } from "./demos.ts";
 import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
-import { dropSound, fetchSound, sound } from "./sound.ts";
+import { drive, dropDrive, keepOriginal, tendDrive } from "./drive.ts";
+import { NO_DRIVE, waysTo } from "./layers.ts";
+import { dropSound } from "./sound.ts";
 import { Store } from "./store.ts";
 import { isSong, Line, nameOf } from "./queue.ts";
 import { readTags, type Tags } from "./tags.ts";
@@ -268,7 +270,8 @@ class Controls {
     this.tags = tags;
     if (tags.title) deck.set((s) => ({ song: s.song && { ...s.song, title: tags.title!, artist: tags.artist ?? s.song.artist } }));
     const known = await getSong(id).catch(() => undefined);
-    if (known && ((await this.openStored(known, signal)) || (await this.openAccount(known, signal)))) return;
+    void keepOriginal(id, file).then(() => known && tendDrive());
+    if (known && ((await this.openStored(known, signal)) || (await this.openAccount(known, signal, true)))) return;
     let buffer: AudioBuffer;
     try {
       buffer = await this.player.ctx.decodeAudioData(data);
@@ -499,31 +502,44 @@ class Controls {
     return true;
   }
 
-  /** Open a song whose sound is in the account, and keep it on this device for next time. */
-  private async openAccount(s: Awaited<ReturnType<typeof getSong>> & object, signal: AbortSignal): Promise<boolean> {
-    if (!(s.id in sound.get().have)) return false;
-    const text = "Fetching from your account", job = this.job;
-    deck.set({ song: { id: s.id, title: s.title, artist: s.artist, source: "file", fileName: s.fileName, duration: 0 }, work: { text, progress: null, eta: null, device: null } });
-    let frames = 0, analysis = s.analysis;
-    try {
-      await fetchSound(s.id, this.player.ctx, {
-        progress: (progress) => deck.set({ work: { text, progress, eta: null, device: null } }),
-        start: (p) => {
-          frames = p.frames;
-          analysis = { ...s.analysis, relief: p.relief };
-          this.player.load(frames);
-          this.applyMix(5);
-          deck.set({ work: { text: "Opening", progress: null, eta: null, device: null } });
-        },
-        layer: (k, pcm) => this.player.audio(STEMS.indexOf(k), 0, pcm),
-      }, signal);
-    } catch (e) {
-      if (signal.aborted) return true;
-      deck.set({ phase: "empty", song: null, work: null });
-      this.notice(`${s.title} did not arrive. ${(e as Error).message}`, 10000);
-      return true;
+  /**
+   * Open a song whose sound is in the person's Drive or in the account, and keep it on this device for next time. False when it is
+   * in neither. `file`: they just dropped its file, so when it cannot be fetched it can still be split.
+   */
+  private async openAccount(s: Awaited<ReturnType<typeof getSong>> & object, signal: AbortSignal, file = false): Promise<boolean> {
+    const job = this.job, looking = window.setTimeout(() => !signal.aborted && deck.set({ work: { text: "Looking for the sound", progress: null, eta: null, device: null } }), 400);
+    const { ways, sure } = await waysTo(s.id).finally(() => window.clearTimeout(looking));
+    if (signal.aborted) return true;
+    let frames = 0, analysis = s.analysis, problem = sure ? "" : NO_DRIVE;
+    for (const way of ways) {
+      const text = `Fetching from ${way.place}`;
+      deck.set({ song: { id: s.id, title: s.title, artist: s.artist, source: "file", fileName: s.fileName, duration: 0 }, work: { text, progress: null, eta: null, device: null } });
+      try {
+        await way.fetch(s.id, this.player.ctx, {
+          progress: (progress) => deck.set({ work: { text, progress, eta: null, device: null } }),
+          start: (p) => {
+            frames = p.frames;
+            analysis = { ...s.analysis, relief: p.relief };
+            this.player.load(frames);
+            this.applyMix(5);
+            deck.set({ work: { text: "Opening", progress: null, eta: null, device: null } });
+          },
+          layer: (k, pcm) => this.player.audio(STEMS.indexOf(k), 0, pcm),
+        }, signal);
+        problem = "";
+        break;
+      } catch (e) {
+        if (signal.aborted) return true;
+        problem = (e as Error).message;
+      }
     }
     if (signal.aborted) return true;
+    if (problem && !file) {
+      deck.set({ phase: "empty", song: null, work: null });
+      this.notice(`${s.title} did not arrive. ${problem}`, 10000);
+      return true;
+    }
+    if (problem || !ways.length) return false;
     deck.set((d) => ({ song: { ...d.song!, duration: analysis.duration }, total: analysis.duration, splitUpTo: analysis.duration, phase: "solid", work: null, cue: s.cue }));
     this.settle({ analysis, levels: s.levels }, s.corrections);
     void (async () => {
@@ -543,6 +559,7 @@ class Controls {
   async forget(id: string) {
     await removeSong(id);
     await unmirror(id);
+    await dropDrive(id).catch(() => {});
     await dropSound(id).catch(() => {});
     deck.set((s) => ({ crate: s.crate + 1 }));
   }
@@ -556,17 +573,19 @@ class Controls {
     }
     if (!(await this.openStored(s, signal)) && !(await this.openAccount(s, signal))) {
       deck.set({ phase: "empty", song: null, work: null });
-      this.notice(`Drop ${s.fileName || s.title} on the deck again. Its sound was cleared to make room, or it was added on another device.`, 10000);
+      this.notice(`Drop ${s.fileName || s.title} on the deck again. ${s.id in drive.get().lost ? "Its file is no longer in your Google Drive." : "Its sound was cleared to make room, or it was added on another device."}`, 10000);
     }
   }
 
   /** Whatever the address asks for: a shared analysis, a demo by name, or the first demo. */
   async start() {
     startTitles();
-    const url = new URL(location.href), byLink = url.searchParams.has("token_hash");
+    const url = new URL(location.href), byLink = url.searchParams.has("token_hash"), byGoogle = url.searchParams.has("google");
     void startAccount(() => !!deck.get().work || this.line.active).then((problem) => {
-      if (problem) this.notice(problem);
+      if (problem) this.notice(problem, 10000);
       else if (byLink && account.get().user) deck.set({ drawer: true, tab: "crate" });
+      // back from Google: to the songs, or to the panel where Drive can still be turned on or the email be used
+      if (byGoogle) deck.set({ drawer: true, tab: !problem && drive.get().email ? "crate" : "account" });
     });
     const demo = url.searchParams.get("demo");
     const code = /^#s=(.+)$/.exec(url.hash)?.[1];

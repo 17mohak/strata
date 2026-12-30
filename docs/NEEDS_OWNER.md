@@ -39,6 +39,27 @@ Only your account may store sound. To give someone else room, run this in Supaba
 plan includes first): `insert into public.strata_sound select id, 900000000 from auth.users where email = 'them@example.com';`
 The set-up itself is `frontend/supabase/sound.sql`.
 
+## 5b. Google sign-in and Drive: three places, about ten minutes
+
+Built on the branch `google-drive`. Until these are done the site looks as before. Use a device you trust, and put the secret straight from
+Google into Vercel, never into a chat or this repository.
+
+1. **Google Cloud**, project Strata (`strata-519210`):
+   - APIs & Services, Library: turn on **Google Drive API**.
+   - Google Auth Platform, Data Access: add the scopes `openid`, `.../auth/userinfo.email` and `.../auth/drive.file`. All three are
+     non-sensitive, so no further check by Google.
+   - Google Auth Platform, Clients: create a client of the type **Web application** with the authorized redirect URI
+     `https://strata.mohak.codes/google/return`. Keep the page with the client ID and the secret open. Google shows the secret only once.
+2. **Supabase**, Authentication, Sign In / Providers, **Google**: switch it on and paste the client ID. Leave "Skip nonce checks" off. Strata never
+   uses the secret there; if the form insists on one, paste the same.
+3. **Vercel**, project strata, Settings, Environment Variables, for **Production** only: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, the second marked
+   as sensitive. They count from the next deployment on.
+
+Then try it: Continue with Google on the computer, add a song, sign in on the phone and play it there. If your Strata account has another address than
+your Google account, sign in by email first and press TURN ON DRIVE, or you get a second, empty account.
+
+The songs that are in Supabase are copied to your Drive by themselves. They also stay in Supabase until you say otherwise.
+
 ## 6. Cloud splitting: a Modal account
 
 Until then people without WebGPU split on their processor, which takes minutes. The steps are in `cloud/README.md`. Then set

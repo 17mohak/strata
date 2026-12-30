@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Leaflet } from "@/components/Leaflet";
+import { hasGoogle } from "@/lib/state/google";
 
 export const metadata: Metadata = { title: "About Strata", description: "What Strata is and does: a stem deck in the browser that splits a song into drums, bass, vocals and other." };
 
@@ -22,7 +23,9 @@ export default function About() {
       <h2>Do I need an account?</h2>
       <p>No. Everything on the deck works without one. An account lets your song list, your corrections and your cue points follow you to your other devices, and your phone becomes a deck for the songs you split on your computer.</p>
       <h2>Signing in with Google</h2>
-      <p>This is being prepared and is not switched on yet. It will let you sign in with your Google account and, if you allow it, keep your songs in a Strata folder in your own Google Drive. Strata will only be able to see files it made itself or that you picked for it, never the rest of your Drive. The <Link href="/privacy">privacy policy</Link> says exactly what is used and why.</p>
+      {hasGoogle
+        ? <p>You can sign in with your Google account and, if you allow it, Strata keeps your songs in a Strata folder in your own Google Drive, so that they play on your other devices. It only sees the files it made there, never the rest of your Drive. The <Link href="/privacy">privacy policy</Link> says exactly what is used and why.</p>
+        : <p>This is being prepared and is not switched on yet. It will let you sign in with your Google account and, if you allow it, keep your songs in a Strata folder in your own Google Drive. Strata will only be able to see files it made itself or that you picked for it, never the rest of your Drive. The <Link href="/privacy">privacy policy</Link> says exactly what is used and why.</p>}
       <h2>Who makes it</h2>
       <p>Strata is made by <a href="https://mohak.codes">Mohak Mandwani</a>. It is free, and its <a href="https://github.com/17mohak/strata">code is public</a>. Write to <a href="mailto:hey@mohak.codes">hey@mohak.codes</a>.</p>
     </Leaflet>

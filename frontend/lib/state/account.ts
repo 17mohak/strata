@@ -1,7 +1,8 @@
 /**
  * Accounts and sync, wired to the crate. With NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_KEY set it talks to that
  * project; without them it runs on the stand-in, which keeps everything on this device and says so on screen.
- * What syncs: the crate list, analyses, corrections and cues. The sound goes separately, for accounts with room: sound.ts.
+ * What syncs: the crate list, analyses, corrections and cues. The sound goes separately: to the person's Google Drive if they
+ * turned that on (drive.ts), or to the account itself if it was given room (sound.ts).
  */
 import type { BarLevels } from "../engine/events.ts";
 import type { Corrections } from "../engine/corrections.ts";
@@ -10,6 +11,9 @@ import { SyncEngine, type SyncStatus } from "../sync/engine.ts";
 import { createStandIn, type StandIn } from "../sync/standin.ts";
 import { createSupabase } from "../sync/supabase.ts";
 import type { KeyValue, Lock, SyncRecord, User } from "../sync/types.ts";
+import type { Claim } from "../google/server.ts";
+import { closeDrive, connectDrive, driveOn, finishLeaving, leaveDrive, resumeDrive, startDrive, tendDrive } from "./drive.ts";
+import { arrival } from "./google.ts";
 import { leaveStandIn } from "./movein.ts";
 import { getSong, listCrate, putSong, removeSong, type CrateSong } from "./library.ts";
 import { clearSound, forgetSound, startSound, tendSound } from "./sound.ts";
@@ -88,7 +92,8 @@ export async function startAccount(busy: () => boolean = () => false): Promise<s
   const far = url && key ? createSupabase({ url, key, session: storage, lock: across("strata-session") }) : (standIn = createStandIn({ session: storage, lock: across("strata-session"), address: location.origin + location.pathname }));
   engine = new SyncEngine({ storage, ...far, lock: across("strata-sync") });
   account.set({ standIn: engine.isStandIn });
-  if (url && key) startSound({ url, key, storage, busy, user: () => engine!.user, token: async () => {
+  if (url && key) startDrive({ storage, busy, user: () => engine!.user, lock: across("strata-drive") });
+  if (url && key) startSound({ url, key, storage, busy, elsewhere: driveOn, user: () => engine!.user, token: async () => {
     const mine = () => storage.get("supabase/session") as Promise<{ access: string; expires: number; user: User } | undefined>;
     // The sync renews a token that is about to end, so let it, and take the new one.
     if (((await mine())?.expires ?? 0) < Date.now() + 60_000) await engine!.sync();
@@ -98,15 +103,21 @@ export async function startAccount(busy: () => boolean = () => false): Promise<s
   engine.onStatus((status) => {
     account.set({ status, user: engine!.user });
     // The list goes first, so that no sound is ever stored for a song that the account does not know.
-    if (!standIn && status.state === "synced" && !status.waiting) tendSound();
+    if (!standIn && status.state === "synced" && !status.waiting) void tendSound().then(tendDrive);
+    if (!engine!.user) closeDrive();
   });
   engine.onChange((records) => void arrive(records));
-  let problem: string | null = null;
+  const google = url && key ? await arrival() : null;
+  let problem = google?.problem ?? null;
   try {
+    if (google?.claim?.reason === "signin") await enterWithGoogle(google.claim);
     await engine.open(location.href);
+    if (google?.claim) problem = await settleDrive(google.claim);
   } catch (e) {
     problem = (e as Error).message;
   }
+  await resumeDrive()?.catch(() => {});
+  void finishLeaving();
   const here = new URL(location.href);
   if (["token_hash", "type", "standin_token"].some((k) => here.searchParams.has(k))) {
     for (const k of ["token_hash", "type", "standin_token"]) here.searchParams.delete(k);
@@ -129,39 +140,68 @@ export async function sendLink(email: string) {
   await engine!.sendLink(email);
   account.set({ link: standIn?.auth.lastLink ?? null });
 }
-/** The email also holds a code, for when the link opens in another browser than the one that waits: a mail app has its own. */
-export async function signInWithCode(email: string, code: string) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, apikey = process.env.NEXT_PUBLIC_SUPABASE_KEY;
-  if (!url || !apikey || !engine) return;
-  const r = await fetch(`${url}/auth/v1/verify`, { method: "POST", headers: { apikey, "Content-Type": "application/json" }, body: JSON.stringify({ type: "email", email: email.trim(), token: code }) })
-    .catch(() => null);
+/** Hand Supabase a proof of who this is and keep the session it gives, in the same shape as lib/sync, so the engine finds itself signed in. */
+async function enter(path: string, proof: object, wrong: (code: string) => string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!, apikey = process.env.NEXT_PUBLIC_SUPABASE_KEY!;
+  const r = await fetch(url + path, { method: "POST", headers: { apikey, "Content-Type": "application/json" }, body: JSON.stringify(proof) }).catch(() => null);
   if (!r || r.status >= 500) throw new Error("No answer. Check the connection and try again.");
   if (r.status === 429) throw new Error("Too many tries. Wait a minute.");
-  const d = r.ok ? await r.json() as { access_token: string; refresh_token: string; expires_in: number; user: User } : null;
-  if (!d?.access_token) throw new Error("That code is wrong or too old. Check it, or ask for a new email.");
-  // the same shape that lib/sync keeps, so the engine finds itself signed in
+  const d = await r.json().catch(() => null) as { access_token?: string; refresh_token: string; expires_in: number; user: User; error_code?: string } | null;
+  if (!r.ok || !d?.access_token) throw new Error(wrong(d?.error_code ?? ""));
   const keep = () => storage.set("supabase/session", { access: d.access_token, refresh: d.refresh_token, expires: Date.now() + d.expires_in * 1000, user: { id: d.user.id, email: d.user.email } });
   await (across("strata-session") ?? ((work) => work()))(keep);
+}
+/** The email also holds a code, for when the link opens in another browser than the one that waits: a mail app has its own. */
+export async function signInWithCode(email: string, code: string) {
+  if (!engine || standIn) return;
+  await enter("/auth/v1/verify", { type: "email", email: email.trim(), token: code }, () => "That code is wrong or too old. Check it, or ask for a new email.");
   await engine.open();
   account.set({ user: engine.user, link: null });
+}
+/** Supabase checks Google's word itself. Someone who signed in by email with the same address before gets the same account. */
+async function enterWithGoogle(c: Claim) {
+  try {
+    await enter("/auth/v1/token?grant_type=id_token", { provider: "google", id_token: c.idToken, access_token: c.access, nonce: c.nonce }, (code) =>
+      code === "provider_disabled" ? "Google sign-in is not switched on yet. Sign in by email for now." : "Google sign-in did not go through. Try again, or sign in by email.");
+  } catch (e) {
+    await leaveDrive(null); // no account, so no key to anyone's Drive either
+    throw e;
+  }
+}
+/** After Google: turn Drive on if it was allowed. Returns something to tell the person when it was not. */
+async function settleDrive(c: Claim): Promise<string | null> {
+  if (!engine!.user) {
+    await leaveDrive(null);
+    return "Sign in first, then turn on Drive.";
+  }
+  if (c.drive) {
+    await connectDrive(c, c.reason === "drive");
+    tendDrive();
+  }
+  return !c.drive && c.reason === "drive" ? "Drive was not ticked on Google's screen, so it is still off." : null;
 }
 export async function signOut() {
   leaving = true;
   try {
+    await leaveDrive(engine!.user);
     await engine!.signOut();
     await forgetVisitors();
   } finally {
     leaving = false;
   }
 }
-export async function deleteAccount() {
+/** Returns something to tell the person, if Google still has to be told by them. */
+export async function deleteAccount(): Promise<string | null> {
   leaving = true;
   try {
+    const user = engine!.user, linked = await driveOn();
     await clearSound();
     await engine!.deleteAccount();
+    const told = await leaveDrive(user, true);
     await forgetVisitors();
     // The songs that stay belong to no account now, so they count as made signed out.
     for (const c of await listCrate()) await mirror(c.id);
+    return linked && !told ? "Your account is gone. Google did not answer, so remove Strata under Third-party connections in your Google account too." : null;
   } finally {
     leaving = false;
   }
