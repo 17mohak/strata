@@ -124,8 +124,8 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .mashbar { left: calc(var(--k) * 20); right: calc(var(--k) * 222); top: calc(var(--k) * 8); height: calc(var(--k) * 42); padding: 0 calc(var(--k) * 4); display: flex; align-items: center; justify-content: space-between; gap: 1.4em; background: #050807; color: #5ff5da; white-space: nowrap; }
 .mashbar p { min-width: 0; display: flex; gap: 1.6em; } .mashbar p span { overflow: hidden; text-overflow: ellipsis; } .mashbar div { flex: none; display: flex; gap: calc(var(--u) * 7); }
 .mashbar.clash b, .mashbar.breath b { color: #ff5a50; } .mashbar i { font-style: normal; opacity: 0.6; margin-left: 0.7em; } .mashbar .flatkey { height: calc(var(--k) * 34); font-size: max(9px, calc(var(--k) * 12.5)); } .mashbar .flatkey:disabled { opacity: 0.45; }
-.view-section .mashbar { top: 70px; left: 1.2em; right: auto; padding: 0.3em 0.7em; height: auto; background: #080a0ad9; border-radius: 0.3em; }
-.pocket .mashbar { left: 0; right: 0; top: auto; bottom: 0; height: auto; padding: 6px 12px 12px; flex-direction: column; align-items: stretch; gap: 8px; font-size: 12.5px; } .pocket .mashbar p { flex-direction: column; gap: 3px; }
+.view-section .mashbar { top: 70px; left: auto; right: 1.2em; padding: 0.3em 0.7em; height: auto; background: #080a0ad9; border-radius: 0.3em; }
+.pocket .mashbar { left: 0 !important; right: 0 !important; top: auto; bottom: 0; height: auto; padding: 6px 12px 12px; flex-direction: column; align-items: stretch; gap: 8px; font-size: 12.5px; } .pocket .mashbar p { flex-direction: column; gap: 3px; }
 .pocket .mashbar div { display: grid; grid-template-columns: 1fr 1.5fr 0.7fr; } .pocket .mashbar .flatkey { height: 44px; font-size: 13px; }
 /* light from the display on the metal below it, and the dimming of everything else while the display charges */
 .spill { position: absolute; left: 0; width: 100%; pointer-events: none; mix-blend-mode: screen; z-index: 2; }
@@ -290,7 +290,9 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .exports.mash { grid-template-columns: 1fr 1fr 1fr; } .slot-song { position: relative; display: grid; gap: 0.3em; text-align: left; padding: calc(var(--u) * 12) calc(var(--u) * 14); border-radius: calc(var(--u) * 5); background: #0b0704; box-shadow: inset 0 2px 5px #000, 0 1px 0 #ffffff24; }
 .slot-song b, .slot-song span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 5em; } .slot-song b { font-size: calc(var(--u) * 17); color: var(--amber); } .slot-song span { opacity: 0.7; min-height: 1.2em; }
 .slot-song i { position: absolute; right: calc(var(--u) * 14); top: 50%; transform: translateY(-50%); font: 800 calc(var(--u) * 10) var(--label); font-stretch: 125%; letter-spacing: 0.06em; opacity: 0.75; } .exports .mashkey { font-size: calc(var(--u) * 17); padding: calc(var(--u) * 14); }
-.leaf .mash { gap: 9px; } .leaf .mash fieldset { padding: 11px 13px 13px; gap: 8px; } .leaf .mash fieldset:not(.run) .fine { display: none; } .leaf .slot-song { padding: 10px 12px; } .leaf .slot-song b { font-size: 16px; } .leaf .mash .mashkey { font-size: 17px; }
+/* on a phone the two songs stand side by side, and the key stays in reach */
+.leaf .exports.mash { gap: 9px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .leaf .mash fieldset { padding: 11px 10px 10px; gap: 8px; } .leaf .mash fieldset:not(.run) .fine { display: none; } .leaf .mash .run { grid-column: 1 / -1; position: sticky; bottom: -12px; padding: 12px 13px 14px; } .leaf .mash .run legend { display: none; }
+.leaf .slot-song { padding: 9px 10px; flex: 1; align-content: start; } .leaf .slot-song b, .leaf .slot-song span { padding-right: 0; } .leaf .slot-song b { font-size: 14px; white-space: normal; overflow-wrap: anywhere; } .leaf .slot-song span { font-size: 12px; } .leaf .slot-song i { position: static; transform: none; font-size: 11px; align-self: end; margin-top: 4px; } .leaf .mash .mashkey { font-size: 17px; }
 .stack { grid-template-columns: 1fr 1fr 1.25fr 1fr; } .stack .big, .tune .big { overflow: hidden; text-overflow: ellipsis; }
 .stack .big { font-size: calc(var(--u) * 19); font-weight: 700; color: var(--amber); opacity: 1; line-height: 1.15; } .stack .big small { font-size: calc(var(--u) * 11); font-weight: 500; opacity: 0.75; }
 .exports .warn { color: #ffb4ae; opacity: 1; }
@@ -380,7 +382,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
     grid-template: "head panel" calc(var(--u) * 46) "track panel" calc(var(--u) * 73) "screen panel" minmax(0, 1fr) "screen play" calc(var(--u) * 64) "screen dock" calc(var(--u) * 40) / minmax(0, 1fr) calc(var(--u) * 404);
   }
   .sheet { grid-area: track / 1 / dock / 1; }
-  .pocket:not(.big) .mashbar { display: flex; flex-direction: row; align-items: center; } .pocket .mashbar p { gap: 1.2em; } .pocket .mashbar .flatkey { height: 36px; }
+  .pocket:not(.big) .mashbar { display: flex; flex-direction: row; align-items: center; } .pocket .mashbar { padding: 4px 8px 8px; } .pocket .mashbar p { display: none; } .pocket .mashbar div { flex: 1; } .pocket .mashbar .flatkey { height: 36px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
