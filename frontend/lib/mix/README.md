@@ -1,7 +1,7 @@
 # Mix
 
-Lays song B over song A: how the keys relate, how the tempos match, where the bars meet, where the two clash, and a
-stretcher that changes tempo without changing pitch. No dependencies.
+Lays song B over song A: how the keys relate, how the tempos match, where the bars meet, where the two clash, a
+stretcher that changes tempo without changing pitch, and a way to move a song to another key. No dependencies.
 
 ```
 node --test "frontend/lib/mix/**/*.test.ts"
@@ -17,6 +17,32 @@ node --test "frontend/lib/mix/**/*.test.ts"
   stems and apply mutes and volumes after it.
 - After `seek`, call `prepare(8)` once per block until it returns true, then start. `seek` does not fade. The caller
   hides the jump.
+
+## Mashups
+
+- `planMash(voice, beat)` finds the bar where a phrase of the singer and the strongest part of the beat begin together, and how
+  many semitones the beat moves. `null` when there is no singer, no beat, or no common ground. 40 ms or less for any pair of the demos.
+- `lay(pcm, how, from, start, to)` works out the second song ahead of time, from `start` on and then what lies before it. The deck
+  plays the result like any other layer, so nothing has to be computed while it plays.
+- `shift.ts` moves the pitch. A layer is taken apart into what rings and what is struck. What rings goes through a phase vocoder
+  that keeps the partials of a tone together. What is struck keeps its pitch and its moment. The bass is a single line, so it is stretched
+  with the note starts as cutting points and then played faster or slower. Drums only follow the tempo.
+
+What was measured, by the tests on synthetic signals:
+
+| Moving the key | Result |
+| --- | --- |
+| Pitch of a tone | right to 0.001 cents, level to 0.01 dB |
+| Picks in a melody, moved by 2 semitones at 1.06 times the speed | worst 0.39 ms from the beat |
+| Drums, when only the key changes | the same to 1e-6 |
+| Same tempo and key | a copy, to the sample |
+| Low notes, 33 to 82 Hz | everything else at least 22 dB below the note |
+
+UNVERIFIED: how it sounds. The numbers say that it is in tune, in time and free of clicks. Nobody has listened to it. Bass notes that slide
+into each other can change up to about 15 ms early or late.
+
+The weights in `planMash` and `bestShift` are a judgement, tried on the five demos. The key of a song is a guess that is right for seven songs
+in ten, so the chords that will sound together count for as much.
 
 ## Measured
 

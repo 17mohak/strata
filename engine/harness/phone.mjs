@@ -50,7 +50,7 @@ async function look(w, h) {
   await p.goto(`${url}/?fps`); await loaded(p);
   await p.evaluate(() => window.strata.controls.crack()); await wait(3300);
   for (const x of ["MIXER", "PADS", "JOG"]) { await tap(p, ".panels button", x); await wait(200); (await faults(p)).forEach((f) => all.push(`${x}: ${f}`)); await shot(p, `${w}x${h}-${x}`); }
-  for (const x of ["SONGS", "MATCH", "STACK", "TUNE", "SHARE"]) { await tap(p, ".dock button", x); await wait(x === "MATCH" ? 1200 : 550); (await faults(p)).forEach((f) => all.push(`${x}: ${f}`)); await shot(p, `${w}x${h}-${x}`); }
+  for (const x of ["SONGS", "MASH", "MATCH", "STACK", "TUNE", "SHARE"]) { await tap(p, ".dock button", x); await wait(x === "MATCH" || x === "MASH" ? 1200 : 550); (await faults(p)).forEach((f) => all.push(`${x}: ${f}`)); await shot(p, `${w}x${h}-${x}`); }
   await tap(p, ".leaf h2 button"); await wait(450); await tap(p, ".head .sync:not(.view)"); await wait(500); (await faults(p)).forEach((f) => all.push(`SIGN IN: ${f}`)); await shot(p, `${w}x${h}-SIGNIN`);
   check(`${w}x${h} fits`, !all.length, all.slice(0, 8).join("; "));
   await p.close();

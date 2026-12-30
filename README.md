@@ -46,6 +46,11 @@ What mixes with it, what sounds like it layer by layer, and a map of 1,355 openl
 </tr>
 </table>
 
+**Mash two songs.** MASH keeps the singer of one song and puts the drums, bass and music of another under them. The voice stays as it was
+recorded; the beat moves to its speed and its key. Both songs play in full for two bars and every layer they share burns red. For one beat only
+the voice is left. Then the beat drops and the red is gone. SWAP trades the two, and SAVE VIDEO makes a 15 second upright clip with the sound in
+it. It works on a phone, with the demos and with songs from your account.
+
 ## In your pocket
 
 <img align="right" src="docs/media/phone.webp" alt="The phone deck: four tubes, each above its own fader" width="270">
@@ -165,6 +170,8 @@ it would be 2%, and with the songs shuffled it is 2%.
 - Cloud splitting on Modal. The service ran on one computer with the real splitter behind it.
 - Phones beyond one. The owner signed in on an iPhone in Safari and played a song from the account there. The new display came after that and was
   tried with simulated fingers at five screen sizes (`engine/harness/phone.mjs`). No Android phone and no Firefox yet.
+- The mashup and its clip on a real phone. They were tried in Chromium, at phone and computer size (`engine/harness/mash.mjs`). Nobody has
+  judged by ear how well the changed key sounds or how well the pairs go together.
 
 </details>
 
@@ -189,7 +196,7 @@ frontend/lib/engine     the engine: separation, grid, sections, drops, chords, k
 frontend/lib/audio      the audio thread
 frontend/lib/screen     the display: tubes, lamps and the close-up, on a plain canvas
 frontend/lib/export     rekordbox, Premiere, Resolve, WAV, ZIP, links
-frontend/lib/mix        laying one song over another, time stretching
+frontend/lib/mix        laying one song over another, time stretching, changing key, mashups
 frontend/lib/cloud      client for the cloud splitter in cloud/
 frontend/lib/sync       accounts and sync
 engine/                 model export, datasets, benchmarks, training
