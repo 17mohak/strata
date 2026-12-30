@@ -182,7 +182,11 @@ export async function readAll(r: Response, size: number, progress: Playing["prog
   return new Blob(chunks).arrayBuffer();
 }
 /** Layers are stored with room above them (HEADROOM), and a parcel holds them just so. Making that room once more would make the song quieter. */
-export const asStored = (x: Float32Array): Int16Array => Int16Array.from(x, (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32768))));
+export const asStored = (x: Float32Array): Int16Array => {
+  const out = new Int16Array(x.length); // written one by one: Int16Array.from takes fifteen times as long, ten seconds for a song
+  for (let i = 0; i < x.length; i++) out[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * 32768)));
+  return out;
+};
 /** Unpack a song. The layers come one by one through `layer`, as they are decoded. */
 export async function play(data: ArrayBuffer, ctx: BaseAudioContext, on: Playing, signal: AbortSignal) {
   const parcel = unpack(data);
