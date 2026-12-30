@@ -34,7 +34,8 @@ export class Player {
     node.connect(this.ctx.destination);
     node.port.onmessage = (e: MessageEvent<FromDeck>) => {
       const m = e.data;
-      if (m.type === "meters") this.meters = m.data;
+      // the thread may send some before it has heard of the shared block, and that is the one it writes to from then on
+      if (m.type === "meters") this.meters = globalThis.crossOriginIsolated ? this.meters : m.data;
       else if (m.type === "audio") {
         this.waiting.get(m.id)?.([m.left, m.right]);
         this.waiting.delete(m.id);
