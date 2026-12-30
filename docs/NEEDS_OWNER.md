@@ -53,7 +53,8 @@ Google into Vercel, never into a chat or this repository.
 2. **Supabase**, Authentication, Sign In / Providers, **Google**: switch it on and paste the client ID. Leave "Skip nonce checks" off. Strata never
    uses the secret there; if the form insists on one, paste the same.
 3. **Vercel**, project strata, Settings, Environment Variables, for **Production** only: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, the second marked
-   as sensitive. They count from the next deployment on.
+   as sensitive. The ID ends in `.apps.googleusercontent.com`. With the two swapped the Google button stays off and the build log says so. They count from
+   the next deployment on.
 
 Then try it: Continue with Google on the computer, add a song, sign in on the phone and play it there. If your Strata account has another address than
 your Google account, sign in by email first and press TURN ON DRIVE, or you get a second, empty account.
