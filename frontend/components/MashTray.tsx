@@ -4,6 +4,7 @@ import { planMash } from "@/lib/mix/mash";
 import { account } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
 import { choose, chosen, end, gather, go, mash, options, type Choice, type Fit } from "@/lib/state/mash";
+import { sound } from "@/lib/state/sound";
 import { useStore } from "@/lib/state/store";
 import { SwapKey, VideoKey } from "./MashBar";
 
@@ -14,11 +15,11 @@ const line = (f: Fit) => `${speed(f.percent)}, ${pitch(f.semitones)}`;
 
 /** Pick a singer, pick a beat, one key. */
 export function MashTray({ open }: { open: boolean }) {
-  const s = useStore(mash, (x) => x), saved = useStore(deck, (d) => d.crate), arrived = useStore(account, (x) => x.arrived);
+  const s = useStore(mash, (x) => x), saved = useStore(deck, (d) => d.crate), arrived = useStore(account, (x) => x.arrived), stored = useStore(sound, (x) => x.have);
   const [pick, setPick] = useState<"voice" | "beat" | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => {
     if (open) void gather().then(() => setFailed(false), () => setFailed(true));
-  }, [open, saved, arrived]);
+  }, [open, saved, arrived, stored]);
   const voice = chosen(s, "voice"), beat = chosen(s, "beat"), plan = useMemo(() => voice && beat && planMash(voice, beat), [voice, beat]);
   if (!s.songs.length) return <p className="hint">{failed ? "The songs did not load. Check the connection and open this again." : "Looking through the songs."}</p>;
 

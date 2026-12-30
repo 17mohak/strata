@@ -73,6 +73,13 @@ export class Player {
     this.peaks.add(GUEST + k, at, pcm[0], pcm[1]);
     this.send({ type: "audio", slot: GUEST + k, at, left: pcm[0], right: pcm[1], room }, [pcm[0].buffer, pcm[1].buffer]);
   }
+  /** The same for all of a second song, in memory that its worker fills while it plays. `heard` tells of each stretch that is there. */
+  guestRoom(pcm: [Int16Array, Int16Array][], room: [number, number]) {
+    pcm.forEach(([left, right], k) => this.send({ type: "audio", slot: GUEST + k, at: room[0], left, right, room }));
+  }
+  heard(k: number, at: number, pcm: [Int16Array, Int16Array]) {
+    this.peaks.add(GUEST + k, at, pcm[0], pcm[1]);
+  }
   clearGuest() {
     this.peaks.clear(STEMS.map((_, k) => GUEST + k));
     this.send({ type: "clear", slots: STEMS.map((_, k) => GUEST + k) });

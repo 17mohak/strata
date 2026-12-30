@@ -54,8 +54,11 @@ let worker: Worker | null = null;
 /** the song whose layers the worker holds, and what to do with them once it is done */
 let held: string | null = null, after: Extract<ToStretch, { type: "lay" }>["after"];
 let job = 0;
-let room: [number, number] = [0, 0];
+let room: [number, number] = [0, 0], into: Layers | null = null;
 let opening: AbortController | null = null;
+/** the stretches of the first song's clock where the second one can be heard already, in seconds */
+let laid: [number, number][] = [];
+export const arrived = (t: number) => !stack.get().work || laid.some(([a, b]) => t >= a && t < b);
 /** told how much of the second song is ready, for whoever waits for it */
 let onReady: ((share: number) => void) | null = null;
 
@@ -72,7 +75,7 @@ export async function fetchGuest(id: string, signal: AbortSignal, progress: (sha
     await loadLayers(demo, controls.player.ctx, (s, pcm, done) => {
       got[s] = pcm;
       progress(done);
-    }, signal);
+    }, signal, small());
     return { guest, pcm: STEMS.map((k) => got[k]), fetched: false };
   }
   const s = await getSong(id);
@@ -172,14 +175,18 @@ export function place(at: number, from?: number) {
   if (!stack.get().sound) return stack.set({ work: null });
   const text = semitones ? "Changing the key" : "Matching the tempo", mine = ++job;
   stack.set({ work: { text, progress: 0 } });
+  laid = [];
   const rate = 44100, frames = (t: number) => Math.round(t * rate);
   room = [frames(start), frames(end) - frames(start)];
+  // memory that the worker writes and the deck reads, so that no copy of it ever lies about
+  into = globalThis.crossOriginIsolated ? STEMS.map(() => [new Int16Array(new SharedArrayBuffer(2 * room[1])), new Int16Array(new SharedArrayBuffer(2 * room[1]))]) : null;
+  if (into) controls.guestRoom(into, room);
   // the worker may have put the song down after it was last asked
   void (held === guest.id ? Promise.resolve() : again(guest)).then(() => {
     if (mine !== job) return;
     // a layer that hardly sounds is left as it is
     const pitched = STEMS.map((s) => guest.levels.on[s].some((x) => x));
-    worker!.postMessage({ type: "lay", job: mine, how: { warp: plan.warp, semitones, pitched, rate }, from: frames(start), start: frames(begin), to: frames(end), after } satisfies ToStretch);
+    worker!.postMessage({ type: "lay", job: mine, how: { warp: plan.warp, semitones, pitched, rate }, from: frames(start), start: frames(begin), to: frames(end), into, after } satisfies ToStretch);
     if (after?.drop) held = null;
     if (after) after = { ...after, keep: null };
   }, (e) => {
@@ -205,9 +212,17 @@ function startWorker() {
     }
     if (m.job !== job) return;
     if (m.type === "part") {
-      controls.guestAudio(m.at, m.pcm, room);
+      const from = m.at / 44100, to = (m.at + m.frames) / 44100, open = laid.find(([, b]) => Math.abs(b - from) < 1e-3);
+      if (open) open[1] = to;
+      else laid.push([from, to]);
+      if (m.pcm) controls.guestAudio(m.at, m.pcm, room);
+      else into?.forEach(([l, r], k) => controls.player.heard(k, m.at, [l.subarray(m.at - room[0], m.at - room[0] + m.frames), r.subarray(m.at - room[0], m.at - room[0] + m.frames)]));
       stack.set((d) => ({ work: { text: d.work?.text ?? "", progress: m.done } }));
       onReady?.(m.done);
+    } else if (m.type === "empty") {
+      // a worker that has ended gives its memory back at once
+      w.terminate();
+      worker = null;
     } else {
       stack.set({ work: null });
       if (m.type === "failed") controls.notice(`The second song could not be worked out. ${m.message}`);
@@ -245,7 +260,7 @@ function moved(r: Relief, plan: MixPlan, total: number, [start, end]: [number, n
 export function takeOff() {
   job++;
   onReady = null;
-  held = null;
+  held = into = null;
   worker?.postMessage({ type: "forget" } satisfies ToStretch);
   const was = stack.get().guest;
   stack.set(EMPTY()); // first, because the deck below tells everyone that it changed, and that would end up here again

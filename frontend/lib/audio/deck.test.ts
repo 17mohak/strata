@@ -107,3 +107,21 @@ test("a second song that begins later is read back in its place", () => {
   const got = said.findLast((m) => m.type === "audio")!;
   assert.deepEqual([got.id, got.left.length, got.left[99], got.left[100], got.left[199]], [7, 200, 0, 1, 100]);
 });
+test("a second song in shared memory is heard as it is filled, wherever the one before it began", () => {
+  const d = deck(), fill = (from: number, frames: number) => {
+    const x = new Int16Array(new SharedArrayBuffer(2 * frames));
+    d.tell({ type: "clear", slots: [GUEST] });
+    d.tell({ type: "audio", slot: GUEST, at: from, left: x, right: x, room: [from, frames] });
+    return x;
+  };
+  const read = (from: number, to: number) => {
+    d.tell({ type: "read", id: 1, slot: GUEST, from, to });
+    return [...said.findLast((m) => m.type === "audio")!.left];
+  };
+  fill(5000, 100).fill(7);
+  assert.deepEqual(read(4999, 5002), [0, 7, 7]);
+  const x = fill(0, N);
+  assert.deepEqual(read(0, 3), [0, 0, 0]);
+  x.set([1, 2, 3]);
+  assert.deepEqual(read(0, 3), [1, 2, 3]);
+});

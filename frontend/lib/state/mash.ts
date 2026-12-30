@@ -5,7 +5,7 @@
  */
 import { GUEST } from "../audio/protocol.ts";
 import { barTime } from "../engine/metre.ts";
-import { STEMS, type Stem } from "../engine/types.ts";
+import { STEMS, type Relief, type Stem } from "../engine/types.ts";
 import { bestShift, planMash, sings, type Mash, type Side } from "../mix/mash.ts";
 import { keyRelation } from "../mix/camelot.ts";
 import { beatClock } from "../mix/clock.ts";
@@ -57,10 +57,12 @@ export function options(s: MashState, part: "voice" | "beat"): { song: Choice; f
   return all.filter((c) => c.id !== voice.id).map((song) => ({ song, fit: fit(voice, song) })).sort((x, y) => y.fit.score - x.fit.score);
 }
 
+const flat: Relief = { rate: 1, columns: 0, bands: 1, level: {}, bandLevel: {} } as unknown as Relief;
 /** Everything that can be heard on this device: the person's own songs, wherever their sound is kept, and the demos. */
 export async function gather() {
   const [light, mine] = await Promise.all([loadLight().catch(() => ({}) as Awaited<ReturnType<typeof loadLight>>), allSongs().catch(() => [])]);
-  const choice = (id: string, title: string, artist: string, demo: boolean, side: Side): Choice => ({ id, title, artist, demo, analysis: side.analysis, levels: side.levels, voice: sings(side), beat: side.levels.on.drums.some((x) => x) || side.levels.on.bass.some((x) => x) });
+  // without their pictures, which are most of an analysis and not needed for choosing
+  const choice = (id: string, title: string, artist: string, demo: boolean, side: Side): Choice => ({ id, title, artist, demo, analysis: { ...side.analysis, relief: side.analysis.relief.bands > 1 ? flat : side.analysis.relief }, levels: side.levels, voice: sings(side), beat: side.levels.on.drums.some((x) => x) || side.levels.on.bass.some((x) => x) });
   const own = (await Promise.all(mine.sort((a, b) => b.added - a.added).map(async (s) => (s.audio || (await waysTo(s.id)).ways.length ? choice(s.id, s.title, s.artist, false, asShown(s)) : null)))).filter((c) => c !== null);
   const songs = [...own, ...DEMOS.filter((d) => light[d.id]).map((d) => choice(d.id, d.title, d.artist, true, light[d.id]))];
   mash.set((s) => {
@@ -129,14 +131,17 @@ const stop = () => window.clearInterval(watch);
 export async function go() {
   const { voice: v, beat: b, songs } = mash.get(), voice = songs.find((c) => c.id === v), beat = songs.find((c) => c.id === b);
   if (!voice || !beat) return;
+  const { mash: m, stage } = mash.get();
+  // the same two again: the beat is already where it belongs
+  if (m && stage !== "loading" && deck.get().song?.id === v && stack.get().guest?.id === b) return begin(timesOf(m), stack.get().trim);
   run?.abort();
   run = new AbortController();
   const { signal } = run;
   stop();
+  mash.set({ stage: "loading", mash: null, clip: null }); // first, or the beat leaving below would end this one
   takeOff();
   controls.player.wake();
   if (deck.get().playing) controls.toggle();
-  mash.set({ stage: "loading", mash: null, clip: null });
   work(`Fetching ${voice.title}`);
   try {
     const host = lift(voice, signal), fetch = () => fetchGuest(beat.id, signal, (p) => mash.get().stage === "loading" && !deck.get().work && work(`Fetching ${beat.title}`, p));
@@ -192,9 +197,11 @@ function ahead(from: number, signal: AbortSignal): Promise<void> {
 }
 
 function begin(t: Times, trim: number) {
-  const { player } = controls;
+  const { player } = controls, { a, b } = stripsOf("clash");
+  stop();
   controls.setLoop(null);
-  deck.set({ strips: stripsOf("clash").a });
+  deck.set({ strips: a });
+  stack.set({ strips: b });
   controls.seek(t.start);
   if (deck.get().phase === "solid") {
     controls.crack(false);

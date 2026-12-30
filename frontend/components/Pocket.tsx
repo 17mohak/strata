@@ -108,7 +108,7 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
     let was = mash.get().stage;
     const off = mash.subscribe(() => {
       const { stage } = mash.get();
-      if (stage !== was && stage === "clash") setBig(true);
+      if (stage !== was && (stage === "clash" || stage === "off")) setBig(stage === "clash");
       was = stage;
     });
     return () => void off();

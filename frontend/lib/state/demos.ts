@@ -47,13 +47,15 @@ export async function loadLight(): Promise<Record<string, { analysis: Analysis; 
   return Object.fromEntries(Object.entries(await r.json() as Record<string, Parameters<typeof unpackAnalysis>[0]>).map(([id, j]) => [id, unpackAnalysis(j)]));
 }
 
-/** The four layers. All at once: a browser decodes each on its own thread, and one after another took far longer. */
-export async function loadLayers(d: Demo, ctx: AudioContext, onLayer: (s: Stem, pcm: [Int16Array, Int16Array], done: number) => void, signal: AbortSignal) {
+/** The four layers. All at once: a browser decodes each on its own thread, and one after another took far longer. `sparing` does take them one after another, which needs a quarter of the memory. */
+export async function loadLayers(d: Demo, ctx: AudioContext, onLayer: (s: Stem, pcm: [Int16Array, Int16Array], done: number) => void, signal: AbortSignal, sparing = false) {
   let done = 0;
-  await Promise.all(STEMS.map(async (s) => {
+  const get = async (s: Stem) => {
     const r = await fetch(`/demos/${d.id}/${s}.ogg`, { signal });
     if (!r.ok) throw new Error(`${s} ${r.status}`);
     const [left, right] = await decode(ctx, await r.arrayBuffer());
     if (!signal.aborted) onLayer(s, [toPcm(left), toPcm(right)], ++done / STEMS.length);
-  }));
+  };
+  if (sparing) for (const s of STEMS) await get(s);
+  else await Promise.all(STEMS.map(get));
 }

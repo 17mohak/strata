@@ -46,8 +46,8 @@ export type FromDeck = { type: "meters"; data: Float32Array } | { type: "ended" 
 
 /** Stems can overshoot full scale even when the song does not, so int16 storage keeps 3.5 dB of headroom. */
 export const HEADROOM = 1.5;
-export const toPcm = (x: Float32Array): Int16Array => {
-  const out = new Int16Array(x.length), k = 32767 / HEADROOM;
+export const toPcm = (x: Float32Array, out: Int16Array = new Int16Array(x.length)): Int16Array => {
+  const k = 32767 / HEADROOM;
   for (let i = 0; i < x.length; i++) out[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * k)));
   return out;
 };

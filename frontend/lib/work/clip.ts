@@ -13,6 +13,8 @@ import { stack } from "../state/stack.ts";
 
 const W = 1080, H = 1920, FPS = 30, SECONDS = 15, TUBES: [number, number] = [W, 860], TOP = 560, M = 72;
 const VIDEO = 6_000_000, AUDIO = 192_000;
+/** a decibel to spare, because AAC gives peaks back a little higher than it got them */
+const SPARE = 0.89;
 const ADDRESS = "strata.mohak.codes";
 
 export interface ClipSong { title: string; artist: string; demo?: { licence: string; licenceUrl: string } }
@@ -77,8 +79,10 @@ export async function makeClip(plan: ClipPlan, progress: (done: number) => void,
       // the sound of this second goes in beside its picture
       if (i % FPS === 0) {
         const at = (i / FPS) * SAMPLE_RATE, n = Math.min(SAMPLE_RATE, frames - at), data = new Float32Array(2 * n);
-        data.set(left.subarray(at, at + n));
-        data.set(right.subarray(at, at + n), n);
+        for (let x = 0; x < n; x++) {
+          data[x] = left[at + x] * SPARE;
+          data[n + x] = right[at + x] * SPARE;
+        }
         const sample = new AudioSample({ data, format: "f32-planar", numberOfChannels: 2, sampleRate: SAMPLE_RATE, timestamp: i / FPS });
         await sound.add(sample);
         sample.close();

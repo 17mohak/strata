@@ -765,6 +765,9 @@ class Controls {
   clearGuest() {
     this.player.clearGuest();
   }
+  guestRoom(pcm: [Int16Array, Int16Array][], room: [number, number]) {
+    this.player.guestRoom(pcm, room);
+  }
   guestAudio(at: number, pcm: [Int16Array, Int16Array][], room: [number, number]) {
     pcm.forEach((x, k) => this.player.guest(k, at, x, room));
   }

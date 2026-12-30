@@ -8,7 +8,7 @@ import { BREAK, stepOf } from "../audio/breakup.ts";
 import type { Relief, SectionLabel, Stem } from "../engine/types.ts";
 import { audible, controls, deck, type DeckState } from "../state/deck.ts";
 import { queue } from "../state/queue.ts";
-import { stack, type StackState } from "../state/stack.ts";
+import { arrived, stack, type StackState } from "../state/stack.ts";
 import { Closeup } from "./closeup.ts";
 import { AMBER, LAMP, LAYERS, RED, TEAL } from "./palette.ts";
 import { digits } from "./segments.ts";
@@ -231,7 +231,7 @@ export class Display {
     else this.outside(0, 0, 0);
     if (view.section > 0 && s.song?.duration) {
       g.globalAlpha = view.section;
-      this.close.draw(g, s, view.play, this.a.w, this.a.h, this.write);
+      this.close.draw(g, s, view.play, this.a.w, this.a.h - (this.a.wide ? 0 : this.foot), this.write);
       g.globalAlpha = 1;
     }
     this.onFrame(view);
@@ -323,7 +323,7 @@ export class Display {
   // ------------------------------------------------------------ the tubes
 
   private tubes(s: DeckState, t: number, now: number, dt: number, calm: boolean) {
-    const { a, g, lit: L } = this, { k, bank, bw, cols, rows, cw, rh, low, w: W, h: H } = a, grid = s.analysis?.grid, { both } = this, guest = both.guest && both.relief && this.open ? both : null;
+    const { a, g, lit: L } = this, { k, bank, bw, cols, rows, cw, rh, low, w: W, h: H } = a, grid = s.analysis?.grid, { both } = this, there = both.drop === null || !!this.film || arrived(t), guest = both.guest && both.relief && this.open && there ? both : null;
     for (let i = 0; i < this.glow.length; i++) this.glow[i] *= Math.exp(-dt * (this.glow[i] > 1 ? 14 : 10.5)); // the glow of a lamp that has just gone out
 
     // ---- what is sounding

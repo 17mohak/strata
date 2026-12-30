@@ -82,16 +82,17 @@ export class Pass {
 
 /**
  * The whole stretch from `from` to `to`, beginning at `start`, where somebody waits for it, and then what lies before that. Gives a part at a
- * time. Where the end of the second pass meets the start of the first one, it is blended into it.
+ * time, in arrays that the next part uses again. Where the end of the second pass meets the start of the first one, it is blended into it.
  */
 export function* lay(pcm: Layers, how: Lay, from: number, start: number, to: number, unit = 1, part = 2 * how.rate): Generator<{ at: number; out: Float32Array[] }> {
   const size = Math.ceil(part / STEP) * STEP, blend = 2 * STEP;
   let head: Float32Array[] | null = null;
+  const all = Array.from({ length: CHANNELS }, () => new Float32Array(size));
   for (const [a, b] of [[start, to], [from, start]]) {
     if (b <= a) continue;
     const pass = new Pass(pcm, how, a, unit), end = head ? Math.min(b + blend, to) : b;
     for (let at = a; at < end; at += size) {
-      const n = Math.min(size, end - at), out = Array.from({ length: CHANNELS }, () => new Float32Array(Math.ceil(n / STEP) * STEP));
+      const n = Math.min(size, end - at), out = all.map((x) => x.subarray(0, Math.ceil(n / STEP) * STEP));
       for (let i = 0; i < n; i += STEP) pass.next(out.map((x) => x.subarray(i, i + STEP)));
       if (head) for (let i = Math.max(0, b - at); i < n; i++) {
         const k = (at + i - b) / blend;

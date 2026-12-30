@@ -83,7 +83,9 @@ class Deck extends AudioWorkletProcessor {
         this.playing = false;
         break;
       case "audio": {
-        if (m.at === 0 && m.left.length === this.frames) {
+        // all of it at once: taken as it is. It may be memory that a worker is still filling.
+        if (m.at === (m.room?.[0] ?? 0) && m.left.length === (m.room?.[1] ?? this.frames)) {
+          this.base[m.slot] = m.at;
           this.left[m.slot] = m.left;
           this.right[m.slot] = m.right;
           break;

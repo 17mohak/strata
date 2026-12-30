@@ -1,6 +1,7 @@
 "use client";
 import { controls, deck } from "@/lib/state/deck";
 import { canSend, chosen, end, film, mash, send, swap } from "@/lib/state/mash";
+import { stack } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
 
 /** Trade the two songs. Only where the beat's song has a singer of its own. */
@@ -24,11 +25,11 @@ export function VideoKey({ className }: { className: string }) {
 
 /** On the glass while a mashup plays: whose voice, whose beat, and the two things to do next. */
 export function MashBar() {
-  const voice = useStore(mash, (s) => chosen(s, "voice")?.title), beat = useStore(mash, (s) => chosen(s, "beat")?.title), stage = useStore(mash, (s) => s.stage);
+  const voice = useStore(mash, (s) => chosen(s, "voice")?.title), beat = useStore(mash, (s) => chosen(s, "beat")?.title), stage = useStore(mash, (s) => s.stage), coming = useStore(stack, (s) => (s.work?.progress ? Math.round(s.work.progress * 100) : null));
   if (stage === "off" || stage === "loading") return null;
   return (
     <div className={`readout mashbar ${stage}`}>
-      <p><span>VOICE <b>{voice}</b></span><span>BEAT <b>{beat}</b></span></p>
+      <p><span>VOICE <b>{voice}</b></span><span>BEAT <b>{beat}</b>{coming !== null && <i title="How much of the beat is ready">{coming}%</i>}</span></p>
       <div>
         <SwapKey className="flatkey" />
         <VideoKey className="flatkey" />

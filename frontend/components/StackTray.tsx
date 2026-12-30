@@ -47,7 +47,7 @@ export function StackTray({ open }: { open: boolean }) {
       </div>
     );
 
-  const p = s.plans[s.at], home = a.sections.findLast((x) => x.bar <= p.aBar), b = s.guest.analysis;
+  const mashed = s.drop !== null, p = s.plans[s.at], home = a.sections.findLast((x) => x.bar <= p.aBar), b = s.guest.analysis;
   const guestTempo = b.grid.bpm * p.tempo.ratio, far = Math.abs(p.tempo.percent) > 6;
   const locked = p.key.locked, unsure = Math.min(a.key.confidence, b.key.confidence) < 0.5;
   return (
@@ -59,7 +59,7 @@ export function StackTray({ open }: { open: boolean }) {
         {!s.sound && <p className="fine">Its sound is not on this device, so it can be seen and not heard.</p>}
         {s.work && <p role="status">{s.work.text}{s.work.progress !== null ? ` ${Math.round(s.work.progress * 100)}%` : ""}</p>}
         <div className="two">
-          <button type="button" className="go" disabled={!s.sound} onClick={() => {
+          <button type="button" className="go" disabled={!s.sound || mashed} onClick={() => {
             controls.sound("press");
             listen();
           }}>HEAR IT COME IN</button>
@@ -74,16 +74,16 @@ export function StackTray({ open }: { open: boolean }) {
         <p className="big">BAR {p.aBar + 1} <small>{home ? `${home.label}${home.bar === p.aBar ? "" : `, ${p.aBar - home.bar} bars in`}` : ""}</small></p>
         <p>{why(p)}</p>
         {!p.downbeatsMeet && <p className="warn">The two songs count bars differently, so only the landing lines up.</p>}
-        <div className="two">
+        {mashed ? <p className="fine">The mashup needs it here. MASH picks the place.</p> : <div className="two">
           <button type="button" className="go" onClick={() => place((s.at + s.plans.length - 1) % s.plans.length)} aria-label="Previous place">BACK</button>
           <button type="button" className="go" onClick={() => place((s.at + 1) % s.plans.length)} aria-label="Next place">NEXT</button>
-        </div>
+        </div>}
       </fieldset>
       <fieldset>
         <legend>TEMPO AND KEY</legend>
         <p className="big">{signed(p.tempo.percent)}% <small>{b.grid.bpm.toFixed(1)} to {guestTempo.toFixed(1)} BPM{p.tempo.beatsOfA === 2 ? ", counted in half time" : p.tempo.beatsOfA === 0.5 ? ", counted in double time" : ""}</small></p>
         {far && <p className="warn">A big change. Expect it to sound stretched.</p>}
-        <p>{locked.a} and {locked.b}. {locked.relation === "far" && locked.sharedNotes === 6 ? "Neighbours" : KEYS[locked.relation]}, {locked.sharedNotes} of 7 notes shared.</p>
+        <p>{locked.a} and {locked.b}. {locked.relation === "far" && locked.sharedNotes === 6 ? "Neighbours" : KEYS[locked.relation]}, {locked.sharedNotes} of 7 notes shared.{s.semitones ? ` The second song is moved ${signed(s.semitones, 0)}.` : ""}</p>
         {unsure && <p className="fine">One of the keys is a guess. Trust your ears here.</p>}
         <label className="pair">Level of the second song, {signed(s.trim)} dB
           <span className="chips"><button type="button" aria-label="Second song quieter" onClick={() => trimGuest(s.trim - 0.5)}>-</button><button type="button" aria-label="Second song louder" onClick={() => trimGuest(s.trim + 0.5)}>+</button></span></label>
