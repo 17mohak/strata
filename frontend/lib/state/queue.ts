@@ -5,6 +5,7 @@
 import type { BarLevels } from "../engine/events.ts";
 import { STEMS, type Analysis, type Stem } from "../engine/types.ts";
 import type { FromWorker, ToListener, ToSplitter } from "../work/protocol.ts";
+import { keepOriginal, tendDrive } from "./drive.ts";
 import { getSong, hashFile, putSong, saveAudio, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 import { readTags } from "./tags.ts";
@@ -126,7 +127,11 @@ export class Line {
     if (!isSong(file)) throw new Error("Not an audio file.");
     if (file.size > 250 * 1024 * 1024) throw new Error("Over 250 MB.");
     const data = await file.arrayBuffer(), id = await hashFile(data), tags = readTags(data), known = await getSong(id).catch(() => undefined);
-    if (known?.audio) return "Already in the crate";
+    await keepOriginal(id, file);
+    if (known?.audio) {
+      tendDrive();
+      return "Already in the crate";
+    }
     const buffer = await this.hands.decode(data).catch(() => {
       throw new Error("This browser cannot read the file.");
     });

@@ -1,18 +1,23 @@
 /**
- * Where a crate song's sound is, and one way to get it from any of those places: this device, or the account. Nothing here touches the
- * deck, so two songs can be fetched at once. Another place to fetch from is one more line in `waysTo`.
+ * Where a crate song's sound is, and one way to get it from any of those places: this device, the person's Google Drive, the
+ * account. Nothing here touches the deck, so two songs can be fetched at once.
  */
 import { STEMS, type Relief, type Stem } from "../engine/types.ts";
+import { fetchDrive, inDrive } from "./drive.ts";
 import { loadAudio } from "./library.ts";
-import { fetchSound, sound } from "./sound.ts";
+import { fetchSound, sound, type Playing } from "./sound.ts";
 
 type Pcm = [Int16Array, Int16Array];
-export interface Way { place: string; fetch: typeof fetchSound }
+export interface Way { place: string; fetch: (id: string, ctx: BaseAudioContext, on: Playing, signal: AbortSignal) => Promise<void> }
 
-/** The ways to a song that is not on this device, best one first. */
-export async function waysTo(id: string): Promise<{ ways: Way[] }> {
-  return { ways: id in sound.get().have ? [{ place: "your account", fetch: fetchSound }] : [] };
+/** The ways to a song that is not on this device, best one first. `sure` is false when Drive did not answer, so there may be another. */
+export async function waysTo(id: string): Promise<{ ways: Way[]; sure: boolean }> {
+  const there = await inDrive(id), ways: Way[] = [];
+  if (there) ways.push({ place: "your Google Drive", fetch: fetchDrive });
+  if (id in sound.get().have) ways.push({ place: "your account", fetch: fetchSound });
+  return { ways, sure: there !== null };
 }
+export const NO_DRIVE = "Google Drive does not answer. Try again in a moment.";
 
 export interface Layers {
   layers: Record<Stem, Pcm>;
@@ -23,8 +28,9 @@ export interface Layers {
 export async function loadLayers(id: string, ctx: BaseAudioContext, { progress = () => {}, signal = new AbortController().signal }: { progress?: (k: number) => void; signal?: AbortSignal } = {}): Promise<Layers | null> {
   const here = await loadAudio(id);
   if (here) return { layers: here, relief: null };
-  let problem: unknown = null;
-  for (const way of (await waysTo(id)).ways) {
+  const { ways, sure } = await waysTo(id);
+  let problem: unknown = sure ? null : new Error(NO_DRIVE);
+  for (const way of ways) {
     const layers = {} as Record<Stem, Pcm>;
     let relief: Relief | null = null;
     try {

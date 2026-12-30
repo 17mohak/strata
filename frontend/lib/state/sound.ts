@@ -1,10 +1,10 @@
 /**
  * The sound of crate songs in the account, one file per song, so that they play on any device after signing in.
  * Sending happens by itself, one song at a time. Fetching happens when a song is opened. Only accounts that were given room
- * on the server send anything: see supabase/sound.sql.
+ * on the server send anything: see supabase/sound.sql. With Google Drive on, new songs go there instead (drive.ts), and what is
+ * here already stays and can still be fetched.
  */
 import { decode } from "../audio/decode.ts";
-import { toPcm } from "../audio/protocol.ts";
 import { STEMS, type Stem } from "../engine/types.ts";
 import type { KeyValue, User } from "../sync/types.ts";
 import { listCrate } from "./library.ts";
@@ -34,6 +34,8 @@ export interface Door {
   token: () => Promise<string | null>;
   /** true while the device has something better to do */
   busy: () => boolean;
+  /** true when new songs go to the person's own Drive, so nothing more is sent here */
+  elsewhere: () => Promise<boolean>;
 }
 let door: Door | null = null;
 const BUCKET = "strata-sound", GONE = "sound/gone/", MB = 1e6, MAX = 45 * MB;
@@ -65,7 +67,8 @@ async function look(user: User) {
 
 const remove = (user: User, ids: string[]) => json(`/storage/v1/object/${BUCKET}`, { prefixes: ids.map((id) => `${user.id}/${id}`) }, "DELETE");
 
-function shrink(id: string): Promise<Blob> {
+/** A crate song as one small file, made off the page's own thread. */
+export function shrink(id: string): Promise<Blob> {
   return new Promise((ok, no) => {
     const w = new Worker(new URL("../work/pack.worker.ts", import.meta.url), { type: "module" });
     const end = (f: () => void) => {
@@ -80,9 +83,9 @@ function shrink(id: string): Promise<Blob> {
 
 let running: Promise<void> | null = null, again = false;
 /** Bring the account's sound up to date. Safe to call often. */
-export function tendSound(): void {
+export function tendSound(): Promise<void> {
   again = true;
-  running ??= (async () => void (await (navigator.locks ? navigator.locks.request("strata-sound", tend) : tend())))().catch(() => {}).finally(() => {
+  return running ??= (async () => void (await (navigator.locks ? navigator.locks.request("strata-sound", tend) : tend())))().catch(() => {}).finally(() => {
     running = null;
   });
 }
@@ -103,6 +106,7 @@ async function tend() {
     } catch (e) {
       return sound.set({ problem: (e as Error).message });
     }
+    if (await door!.elsewhere()) continue;
     for (const c of await listCrate()) {
       const s = sound.get();
       if (!c.audio || c.id in s.have || failed.has(c.id) || s.used >= s.limit) continue;
@@ -152,21 +156,36 @@ export async function clearSound() {
   for (let i = 0; i < ids.length; i += 100) await remove(user, ids.slice(i, i + 100));
 }
 
-/** Fetch a song. The layers come one by one through `layer`, as they are decoded. */
-export async function fetchSound(id: string, ctx: BaseAudioContext, on: { progress: (k: number) => void; start: (p: Parcel) => void; layer: (s: Stem, pcm: [Int16Array, Int16Array]) => void }, signal: AbortSignal) {
+export interface Playing {
+  progress: (k: number) => void;
+  start: (p: Parcel) => void;
+  layer: (s: Stem, pcm: [Int16Array, Int16Array]) => void;
+}
+const stored = async (id: string, signal?: AbortSignal) => {
   const user = door?.user();
   if (!user) throw new Error("Sign in to fetch this song.");
   const r = await ask(`/storage/v1/object/authenticated/${BUCKET}/${user.id}/${id}`, { signal });
-  if (!r.ok || !r.body) throw new Error(`The song could not be fetched (${r.status}).`);
-  const total = sound.get().have[id] || Number(r.headers.get("content-length")) || 0, chunks: Uint8Array<ArrayBuffer>[] = [], reader = r.body.getReader();
+  if (!r.ok) throw new Error(`The song could not be fetched (${r.status}).`);
+  return r;
+};
+export const fetchStored = async (id: string) => (await stored(id)).blob();
+
+export async function readAll(r: Response, size: number, progress: Playing["progress"]): Promise<ArrayBuffer> {
+  const total = size || Number(r.headers.get("content-length")) || 0, chunks: Uint8Array<ArrayBuffer>[] = [], reader = r.body!.getReader();
   for (let got = 0; ; ) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value);
     got += value.byteLength;
-    if (total) on.progress(Math.min(1, got / total));
+    if (total) progress(Math.min(1, got / total));
   }
-  const parcel = unpack(await new Blob(chunks).arrayBuffer());
+  return new Blob(chunks).arrayBuffer();
+}
+/** Layers are stored with room above them (HEADROOM), and a parcel holds them just so. Making that room once more would make the song quieter. */
+export const asStored = (x: Float32Array): Int16Array => Int16Array.from(x, (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32768))));
+/** Unpack a song. The layers come one by one through `layer`, as they are decoded. */
+export async function play(data: ArrayBuffer, ctx: BaseAudioContext, on: Playing, signal: AbortSignal) {
+  const parcel = unpack(data);
   if (signal.aborted) return;
   on.start(parcel);
   for (const s of STEMS) {
@@ -174,8 +193,10 @@ export async function fetchSound(id: string, ctx: BaseAudioContext, on: { progre
     if (signal.aborted) return;
     on.layer(s, sides.map((side) => {
       const out = new Int16Array(parcel.frames); // the codec may add or drop a few frames at the end
-      out.set(toPcm(side.subarray(0, parcel.frames)));
+      out.set(asStored(side.subarray(0, parcel.frames)));
       return out;
     }) as [Int16Array, Int16Array]);
   }
 }
+export const fetchSound = async (id: string, ctx: BaseAudioContext, on: Playing, signal: AbortSignal) =>
+  play(await readAll(await stored(id, signal), sound.get().have[id], on.progress), ctx, on, signal);

@@ -65,7 +65,7 @@ layer and its tube goes dark.
 - **Turn it sideways** for the wide view
 
 Songs are split on a computer. Sign in on your phone and the ones you kept are there, already split, if your account has been given room
-for sound. On an iPhone, add it to the home screen and it opens like an app.
+for sound or, once Google sign-in is switched on, through a Strata folder in your own Google Drive. On an iPhone, add it to the home screen and it opens like an app.
 
 <br clear="right">
 
@@ -168,6 +168,7 @@ it would be 2%, and with the songs shuffled it is 2%.
 
 - Importing into Premiere Pro and DaVinci Resolve. rekordbox 7.2.17 was: titles, cues and grids arrive correctly.
 - Cloud splitting on Modal. The service ran on one computer with the real splitter behind it.
+- Google sign-in and Google Drive with a real key. They were rehearsed in Chromium against a pretend Google, see `frontend/lib/drive/README.md`.
 - Phones beyond one. The owner signed in on an iPhone in Safari and played a song from the account there. The new display came after that and was
   tried with simulated fingers at five screen sizes (`engine/harness/phone.mjs`). No Android phone and no Firefox yet.
 - The mashup and its clip on a real phone. They were tried in Chromium, at phone and computer size (`engine/harness/mash.mjs`). Nobody has
@@ -199,6 +200,8 @@ frontend/lib/export     rekordbox, Premiere, Resolve, WAV, ZIP, links
 frontend/lib/mix        laying one song over another, time stretching, changing key, mashups
 frontend/lib/cloud      client for the cloud splitter in cloud/
 frontend/lib/sync       accounts and sync
+frontend/lib/google     Continue with Google, the half on the server
+frontend/lib/drive      songs in the person's own Google Drive
 engine/                 model export, datasets, benchmarks, training
 art/                    the hardware, as Blender scripts
 ```
