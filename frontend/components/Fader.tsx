@@ -11,6 +11,10 @@ export function Fader({ value, onChange, label, art, disabled }: { value: number
     if ((next === 0 || next === 1) && next !== value) controls.sound("stop");
     onChange(next);
   };
+  const drop = () => {
+    grab.current = null;
+    track.current!.classList.remove("held");
+  };
   const travel = () => track.current!.clientHeight;
   return (
     <div
@@ -27,6 +31,7 @@ export function Fader({ value, onChange, label, art, disabled }: { value: number
       onPointerDown={(e) => {
         if (disabled) return;
         e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.classList.add("held"); // or the motor would pull against the finger
         const r = track.current!.getBoundingClientRect();
         const onCap = (e.target as HTMLElement).classList.contains("cap");
         const v = onCap ? value : 1 - (e.clientY - r.top) / r.height;
@@ -35,8 +40,8 @@ export function Fader({ value, onChange, label, art, disabled }: { value: number
         controls.sound("slide");
       }}
       onPointerMove={(e) => grab.current && move(grab.current.v - (e.clientY - grab.current.y) / travel())}
-      onPointerUp={() => (grab.current = null)}
-      onPointerCancel={() => (grab.current = null)}
+      onPointerUp={drop}
+      onPointerCancel={drop}
       onDoubleClick={() => !disabled && move(1)}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 0.1 : 0.04;

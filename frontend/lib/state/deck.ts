@@ -53,6 +53,8 @@ export interface Strip {
   level: number;
   mute: boolean;
   solo: boolean;
+  /** only in a mashup, once a solo was pressed there: silent because of one in the other song */
+  hushed?: boolean;
 }
 export interface Work {
   text: string;
@@ -112,8 +114,9 @@ export const deck = new Store<DeckState>({
 /** Fader travel to gain: unity at the top, a console-like taper, silence at the bottom. */
 export const taper = (v: number) => (v <= 0.005 ? 0 : v ** 1.8);
 export const audible = (strips: Record<Stem, Strip>, s: Stem) => {
-  const anySolo = STEMS.some((k) => strips[k].solo);
-  return !strips[s].mute && (!anySolo || strips[s].solo) && strips[s].level > 0.005;
+  const { solo, mute, hushed, level } = strips[s], anySolo = STEMS.some((k) => strips[k].solo);
+  // most layers of a mashup are muted, and a solo is how to listen into one
+  return level > 0.005 && !hushed && (!anySolo || solo) && (!mute || (solo && hushed === false));
 };
 
 const MODELS = () => new URL(process.env.NEXT_PUBLIC_MODEL_BASE ?? "/models", location.href).href;

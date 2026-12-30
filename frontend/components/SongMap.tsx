@@ -3,6 +3,7 @@ import { useRef } from "react";
 import type { Relief } from "@/lib/engine/types";
 import { AMBER, COLOUR, LAYERS } from "@/lib/screen/palette";
 import { audible, controls, deck } from "@/lib/state/deck";
+import { stack } from "@/lib/state/stack";
 import { useTick } from "./tick";
 
 /** The whole song in a finger's width: one line per layer, drops and sections marked, what has been played lit up. */
@@ -11,7 +12,8 @@ export function SongMap() {
   useTick(() => {
     const c = ref.current;
     if (!c) return;
-    const s = deck.get(), r = Math.min(3, devicePixelRatio), w = Math.round(c.clientWidth * r), h = Math.round(c.clientHeight * r), total = s.total || 1;
+    // turned over, it shows the second song where it lies on the first one's clock
+    const both = stack.get(), s = both.hand === "b" && both.guest ? { ...deck.get(), relief: both.relief, analysis: both.marks, strips: both.strips } : deck.get(), r = Math.min(3, devicePixelRatio), w = Math.round(c.clientWidth * r), h = Math.round(c.clientHeight * r), total = s.total || 1;
     const open = s.phase === "open" || s.phase === "cracking", on = LAYERS.map((l) => !open || audible(s.strips, l)), at = Math.round((controls.position / total) * w);
     const shape = `${w}x${h},${open},${on},${s.splitUpTo === total},${s.analysis?.events.length}`, key = `${shape},${at},${s.loop?.bar},${s.loop?.bars}`;
     if (key === was.current && of.current === s.relief) return;
@@ -24,7 +26,7 @@ export function SongMap() {
       const g = f.getContext("2d")!;
       const x = (t: number) => Math.round((t / total) * w);
       if (s.relief) LAYERS.forEach((name, i) => {
-        const l = s.relief!.level[name], n = l.length, wide = x(s.song?.duration ?? total);
+        const l = s.relief!.level[name], n = l.length, wide = x(l.length / s.relief!.rate);
         g.fillStyle = open ? COLOUR[name] : AMBER;
         g.globalAlpha = on[i] ? 1 : 0.16;
         for (let px = 0; px < wide; px += step) {

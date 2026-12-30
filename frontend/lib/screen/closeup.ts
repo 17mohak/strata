@@ -66,7 +66,10 @@ export class Closeup {
       if (own) this.lane(g, own, top(k), mid, half, 1, guest ? 0 : 1, solid ? TEAL : LAMP[name], see(s.strips), x, t0, t1, px, w);
       else if (s.relief) this.sketch(g, s.relief, name, mid, half, x, t0, t1, w, see(s.strips));
       const second = guest && peaks.of(GUEST + k);
-      if (second) this.lane(g, second, top(GUEST + k), mid, half, 0, 1, LAMP[name], see(guest.strips) * 0.8, x, t0, t1, px, w);
+      if (second) {
+        const from = guest.span[0]; // its values count from where it begins
+        this.lane(g, second, top(GUEST + k), mid, half, 0, 1, LAMP[name], see(guest.strips) * 0.8, (t) => x(t + from), t0 - from, t1 - from, px, w);
+      }
       g.globalAlpha = alpha;
       g.fillStyle = "rgba(255,255,255,.16)";
       g.fillRect(0, mid - 0.5, w, 1);

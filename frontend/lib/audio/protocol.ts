@@ -9,6 +9,8 @@ export type ToDeck =
   | { type: "load"; frames: number }
   /** a second song may ring on after the first one ends */
   | { type: "extend"; frames: number }
+  /** hear the second song so many frames later than it was laid, from frame `at` on, or at once */
+  | { type: "shift"; frames: number; at: number | null }
   | { type: "clear"; slots: number[] }
   | { type: "audio"; slot: number; at: number; left: Int16Array; right: Int16Array; /** first frame and length of a slot that does not span the song */ room?: [number, number] }
   | { type: "play"; on: boolean }

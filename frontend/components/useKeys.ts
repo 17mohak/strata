@@ -1,13 +1,13 @@
 import { useEffect } from "react";
 import { LAYERS } from "@/lib/screen/palette";
 import { controls, deck } from "@/lib/state/deck";
-import { pressStrip, stack } from "@/lib/state/stack";
+import { flip, pressStrip } from "@/lib/state/stack";
 
 /** Every transport and mixer action from the keyboard. The list shown to people is KEYS below. */
 export const KEYS: [string, string][] = [
   ["Space", "Play or pause"], ["C", "Cue"], ["← →", "One bar back or on (Shift: four)"], ["N  B", "Next or previous moment"],
   ["1 2 3 4", "Solo a layer (Shift: mute)"], ["L", "Loop four bars, or leave the loop"], ["[  ]", "Halve or double the loop"],
-  ["X", "Split or close"], ["V", "Deck or close-up"], ["W", "Why it hits"], ["O", "Open a file"], ["D", "Drawer"],
+  ["X", "Split or close"], ["F", "Flip to the other of two songs"], ["V", "Deck or close-up"], ["W", "Why it hits"], ["O", "Open a file"], ["D", "Drawer"],
 ];
 
 export function useKeys(pick: () => void) {
@@ -21,9 +21,7 @@ export function useKeys(pick: () => void) {
         const stem = LAYERS[+digit[1] - 1];
         if (open) {
           controls.sound("press");
-          if (stack.get().drop !== null) pressStrip(stem, e.shiftKey ? "mute" : "solo");
-          else if (e.shiftKey) controls.mute(stem);
-          else controls.solo(stem);
+          pressStrip(stem, e.shiftKey ? "mute" : "solo");
         }
         return e.preventDefault();
       }
@@ -34,7 +32,7 @@ export function useKeys(pick: () => void) {
         l: () => (s.loop ? controls.setLoop(null) : controls.loopHere(4)),
         "[": () => s.loop && s.loop.bars > 0.5 && controls.setLoop({ ...s.loop, bars: s.loop.bars / 2 }),
         "]": () => s.loop && s.loop.bars < 64 && controls.setLoop({ ...s.loop, bars: s.loop.bars * 2 }),
-        x: () => (open ? controls.close() : controls.crack()),
+        f: flip, x: () => (open ? controls.close() : controls.crack()),
         v: () => (controls.sound("toggle"), deck.set({ view: s.view === "deck" ? "section" : "deck" })),
         w: () => deck.set({ why: !s.why }), o: pick, d: () => deck.set({ drawer: !s.drawer }),
         escape: () => (s.drawer ? deck.set({ drawer: false }) : s.loop && controls.setLoop(null)),

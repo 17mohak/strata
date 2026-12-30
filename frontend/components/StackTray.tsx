@@ -74,7 +74,7 @@ export function StackTray({ open }: { open: boolean }) {
         <p className="big">BAR {p.aBar + 1} <small>{home ? `${home.label}${home.bar === p.aBar ? "" : `, ${p.aBar - home.bar} bars in`}` : ""}</small></p>
         <p>{why(p)}</p>
         {!p.downbeatsMeet && <p className="warn">The two songs count bars differently, so only the landing lines up.</p>}
-        {mashed ? <p className="fine">The mashup needs it here. MASH picks the place.</p> : <div className="two">
+        {mashed ? <p className="fine">MASH picked this place. FLIP turns the deck over to move it.</p> : <div className="two">
           <button type="button" className="go" onClick={() => place((s.at + s.plans.length - 1) % s.plans.length)} aria-label="Previous place">BACK</button>
           <button type="button" className="go" onClick={() => place((s.at + 1) % s.plans.length)} aria-label="Next place">NEXT</button>
         </div>}

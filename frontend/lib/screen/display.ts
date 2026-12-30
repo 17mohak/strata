@@ -76,7 +76,7 @@ export class Display {
   private glow = new Float32Array(0);
   private tint: string[] = [];
   private peaks = new Map<string, number>();
-  private map: { of: Relief | null; and: Relief | null; total: number; v: number[][] } = { of: null, and: null, total: 0, v: [] };
+  private map: { of: Relief | null; and: Relief | null; total: number; who: string; v: number[][] } = { of: null, and: null, total: 0, who: "", v: [] };
 
   // ---- where the split stands
   private open = false;
@@ -596,14 +596,16 @@ export class Display {
 
   /** Loudness of every layer in n steps over the song, worked out once. */
   private whole(s: DeckState, n: number): number[][] {
-    const k = this.map, { relief: guest, drop } = this.both, total = s.total || 1;
-    if (k.of === s.relief && k.and === guest && k.total === total && k.v[0]?.length === n) return k.v;
+    const k = this.map, { relief: guest, drop, strips } = this.both, total = s.total || 1;
+    // in a mashup only what can be heard, otherwise both
+    const own = LAYERS.map((name) => drop === null || audible(s.strips, name)), other = LAYERS.map((name) => drop === null || audible(strips, name)), who = `${own}${other}`;
+    if (k.of === s.relief && k.and === guest && k.total === total && k.who === who && k.v[0]?.length === n) return k.v;
     const loud = (r: Relief | null, name: Stem, c: number) => {
       let v = 0;
       if (r) for (let l = r.level[name], i = Math.floor((c / n) * total * r.rate); i < Math.min(l.length, ((c + 1) / n) * total * r.rate); i++) if (l[i] > v) v = l[i];
       return v;
     };
-    this.map = { of: s.relief, and: guest, total, v: LAYERS.map((name) => Array.from({ length: n }, (_, c) => (drop === null ? Math.max(loud(s.relief, name, c), loud(guest, name, c)) : loud(name === "vocals" ? s.relief : guest, name, c)))) };
+    this.map = { of: s.relief, and: guest, total, who, v: LAYERS.map((name, li) => Array.from({ length: n }, (_, c) => Math.max(own[li] ? loud(s.relief, name, c) : 0, other[li] ? loud(guest, name, c) : 0))) };
     return this.map.v;
   }
 

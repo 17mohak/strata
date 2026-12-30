@@ -24,6 +24,9 @@ node --test "frontend/lib/mix/**/*.test.ts"
   many semitones the beat moves. `null` when there is no singer, no beat, or no common ground. 40 ms or less for any pair of the demos.
 - `lay(pcm, how, from, start, to)` works out the second song ahead of time, from `start` on and then what lies before it. The deck
   plays the result like any other layer, so nothing has to be computed while it plays.
+- `slide.ts` moves the second song under the first one after that: `heardAt` says where one of its bars lies, `barAt` and `barFrom` where the
+  next bar of the first song begins, and `slid` is the plan with that difference in it. Nothing is worked out again, so a part comes in with
+  the next bar. That needs a first song that keeps its tempo. Under one that does not, the second song is laid once more.
 - `shift.ts` moves the pitch. A layer is taken apart into what rings and what is struck. What rings goes through a phase vocoder
   that keeps the partials of a tone together. What is struck keeps its pitch and its moment. The bass is a single line, so it is stretched
   with the note starts as cutting points and then played faster or slower. Drums only follow the tempo.

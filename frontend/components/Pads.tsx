@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import { controls, deck, moments } from "@/lib/state/deck";
+import { callIn, FURTHEST, nudge, reachable, rekey, stack, trimGuest } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
 import { dryLine, padLabel } from "@/lib/text";
 import { Key } from "./Key";
@@ -16,7 +17,36 @@ interface Pad {
   time?: number;
   strong?: boolean;
   lit?: boolean;
+  /** the bar of the second song that it calls in */
+  bar?: number;
+  off?: boolean;
   act?: () => void;
+}
+const signed = (x: number, d = 0) => `${x > 0 ? "+" : x < 0 ? "-" : ""}${Math.abs(x).toFixed(d)}`;
+
+/** The other side of the pads: the parts of the second song, each coming in with the next bar, and where, how high and how loud it is. */
+function useBack(bank: string): Pad[] | null {
+  const s = useStore(stack, (x) => (x.hand === "b" && x.guest ? x : null)), steady = useStore(deck, (x) => !!x.analysis?.grid.steady);
+  return useMemo(() => {
+    if (!s) return null;
+    const { guest, marks, semitones, trim, sound } = s, a = guest!.analysis, on = (i: number) => marks?.sections[i]?.start;
+    const part = (top: string, bar: number, what: string, time: number | undefined, strong: boolean): Pad => ({ top, sub: `BAR ${bar + 1}`, title: `${what} from bar ${bar + 1} of ${guest!.title}, with the next bar`, time, strong, bar, off: !reachable(bar), act: () => callIn(bar) });
+    if (bank === "moments") {
+      const at = moments(marks ?? a);
+      return moments(a).map((e, i) => part(padLabel(e)[0], e.bar, padLabel(e)[0].toLowerCase(), at[i]?.time, e.kind === "drop"));
+    }
+    if (bank === "sections") return a.sections.map((x, i) => part(x.label.toUpperCase(), x.bar, x.label, on(i), x.label === "drop" || x.label === "chorus"));
+    const move = (top: string, sub: string, title: string, beats: number): Pad => ({ top, sub, title: steady ? title : "The first song's tempo moves, so only whole parts can be moved", off: !steady || !sound, act: () => nudge(beats) });
+    const bar = deck.get().analysis?.grid.beatsPerBar ?? 4, name = guest!.title;
+    return [
+      move("◂ BEAT", "EARLIER", `${name} one beat earlier`, -1), move("BEAT ▸", "LATER", `${name} one beat later`, 1),
+      move("◂ BAR", "EARLIER", `${name} one bar earlier`, -bar), move("BAR ▸", "LATER", `${name} one bar later`, bar),
+      { top: "KEY -", sub: `NOW ${signed(semitones)}`, title: `${name} a semitone lower`, off: !sound || semitones <= -FURTHEST, act: () => rekey(-1) },
+      { top: "KEY +", sub: `NOW ${signed(semitones)}`, title: `${name} a semitone higher`, off: !sound || semitones >= FURTHEST, act: () => rekey(1) },
+      { top: "SOFTER", sub: `${signed(trim, 1)} DB`, title: `${name} one decibel softer`, off: trim <= -12, act: () => trimGuest(trim - 1) },
+      { top: "LOUDER", sub: `${signed(trim, 1)} DB`, title: `${name} one decibel louder`, off: trim >= 12, act: () => trimGuest(trim + 1) },
+    ];
+  }, [s, bank, steady]);
 }
 
 export function Pads() {
@@ -24,8 +54,9 @@ export function Pads() {
   const [page, setPage] = useState(0);
   const [now, setNow] = useState(-1);
   const live = phase === "open" || phase === "cracking" || phase === "solid";
+  const back = useBack(bank), called = useStore(stack, (s) => s.next?.bar ?? null);
 
-  const pads: Pad[] = useMemo(() => {
+  const front: Pad[] = useMemo(() => {
     if (!analysis) return [];
     if (bank === "moments")
       return moments(analysis).map((e) => {
@@ -44,7 +75,7 @@ export function Pads() {
     ];
   }, [analysis, bank, loop]);
 
-  const pages = Math.max(1, Math.ceil(pads.length / 8)), p = Math.min(page, pages - 1), shown = pads.slice(p * 8, p * 8 + 8);
+  const pads = back ?? front, pages = Math.max(1, Math.ceil(pads.length / 8)), p = Math.min(page, pages - 1), shown = pads.slice(p * 8, p * 8 + 8);
   // light the pad of the moment we are in
   const was = useRef(-1);
   useTick(() => {
@@ -66,7 +97,7 @@ export function Pads() {
             setPage(0);
             deck.set({ pads: id });
           }}>
-            <i className={`lamp ${bank === id ? "on" : ""}`} />{name}
+            <i className={`lamp ${bank === id ? "on" : ""}`} />{back && id === "loops" ? "MOVE" : name}
           </button>
         ))}
         {pages > 1 && <button type="button" className="page" aria-label={`Page ${p + 1} of ${pages}, next`} onClick={() => {
@@ -78,7 +109,7 @@ export function Pads() {
         {Array.from({ length: 8 }, (_, i) => {
           const x = shown[i], here = x && (x.lit ?? (bank !== "loops" && p * 8 + i === now));
           return (
-            <Key key={i} size="pad" tone={here ? "amber" : "dim"} lit={!!here || (!!x?.strong && live)} disabled={!x || !live} title={x?.title} aria-label={x ? x.title : "Empty pad"} onClick={x?.act}>
+            <Key key={i} size="pad" tone={here ? "amber" : "dim"} lit={!!here || (!!x?.strong && live)} className={x?.bar !== undefined && x.bar === called ? "called" : ""} disabled={!x || !live || x.off} title={x?.title} aria-label={x ? x.title : "Empty pad"} onClick={x?.act}>
               {x ? <><b>{x.top}</b><small>{x.sub}</small></> : null}
             </Key>
           );

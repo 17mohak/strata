@@ -51,6 +51,10 @@ recorded; the beat moves to its speed and its key. Both songs play in full for t
 the voice is left. Then the beat drops and the red is gone. SWAP trades the two, and SAVE VIDEO makes a 15 second upright clip with the sound in
 it. It works on a phone, with the demos and with songs from your account.
 
+**Turn the deck over.** With two songs on it, FLIP hands every control to the other one. The faders are its layers, so its singer comes in,
+or its drums go out for those of the first song. The pads are its parts: press CHORUS and its chorus comes in with the next bar. MOVE shifts
+it by a beat or a bar and changes its key and its level. MASH AGAIN and the video keep that mix, with the part you called in last on the drop.
+
 ## In your pocket
 
 <img align="right" src="docs/media/phone.webp" alt="The phone deck: four tubes, each above its own fader" width="270">
@@ -80,7 +84,7 @@ for sound or, once Google sign-in is switched on, through a Strata folder in you
 | **Crate** | Drop one song, many, or a whole folder. They are split one after another while you keep playing |
 | **Yours** | Songs are split on your device. Titles are counted, without names attached, and you can turn that off. Accounts are optional. Visits are counted without cookies |
 
-Space plays, X splits, V changes the view, 1 to 4 solo. The KEYS tab has the rest, and every control can be reached from the keyboard.
+Space plays, X splits, V changes the view, 1 to 4 solo, F flips. The KEYS tab has the rest, and every control can be reached from the keyboard.
 
 ## How it works
 

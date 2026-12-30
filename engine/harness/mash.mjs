@@ -1,6 +1,7 @@
 /**
- * The mashup, played the way a person would. Build the app as account.mjs says, then: node harness/with-app.mjs harness/mash.mjs   (in engine; "pair", "mine" or "clip" at the end runs that part)
+ * The mashup, played the way a person would. Build the app as account.mjs says, then: node harness/with-app.mjs harness/mash.mjs   (in engine; "pair", "flip", "mine" or "clip" at the end runs that part)
  * pair: the demo pair on a computer, with swap, solo, a jump and off. mine: two songs that are only in the account, on a phone, both ways round.
+ * flip: the deck turned over to the beat: its layers, its parts, its timing and its key, on a computer and on a phone.
  * clip: the video from the demo pair, saved as work/mash/clip.mp4. CHROME names another browser, CHROME_ARGS adds switches.
  */
 import fs from "node:fs";
@@ -49,6 +50,30 @@ async function pair() {
   await p.close();
 }
 
+async function flip(phone) {
+  const p = await open("/?fps", phone), name = phone ? "phone" : "computer", second = () => p.evaluate(() => { const { stack, controls, deck } = window.strata, { hand, shift, next, land, semitones, work, trim } = stack.get(), g = deck.get().analysis.grid; return { hand, shift, next, land, semitones, work: !!work, trim, at: controls.position, bar: g.beatsPerBar * 60 / g.bpm, first: g.downbeats[0] }; });
+  const key = (n, k) => p.evaluate((n, k) => document.querySelectorAll(".strip")[n].querySelectorAll(".key-s")[k].click(), n, k), title = () => p.evaluate(() => document.querySelector(".lcd.track > span").textContent), show = (x) => (phone ? press(p, ".panels button", x) : null), hear = async () => (await wait(250), heard(await levels(p)));
+  const pad = (text) => p.evaluate((text) => { const e = [...document.querySelectorAll(".key-pad")].find((e) => e.innerText.replace(/\s+/g, " ").startsWith(text)); if (e.disabled) throw new Error(`${text} is off`); e.click(); }, text);
+  const go = async () => { if (!phone) await press(p, ".handle"); await press(p, phone ? ".dock button" : ".tray nav button", "MASH"); await p.waitForSelector(".mashkey:not(:disabled)"); await wait(400); await press(p, ".mashkey"); };
+  await go(); await stage(p, "on");
+  const voice = await title(); await press(p, ".flipkey"); await wait(400);
+  check(`${name}: FLIP turns the deck to the beat`, (await second()).hand === "b" && (await title()) !== voice, await title());
+  await key(0, 1); let h = await hear(); check(`${name}: its singer comes in beside the first one`, h[3] === "x" && h[7] === "x", h);
+  await key(0, 1); await key(3, 0); h = await hear(); check(`${name}: a solo of its drums silences both songs but them`, h === "----x---", h);
+  await key(3, 0); await key(3, 1); await press(p, ".flipkey"); await wait(300); await key(3, 1); h = await hear(); check(`${name}: the drums of the voice's song in place of the beat's`, h[0] === "x" && h[4] === "-" && h[3] === "x", h);
+  await key(3, 1); await press(p, ".flipkey"); await wait(300); await key(3, 1);
+  await show("PADS"); await press(p, ".banks button", "SECTIONS"); await wait(150);
+  // the next chorus, which is among the first parts to be ready
+  const called = await p.evaluate(() => { const all = [...document.querySelectorAll(".key-pad:not(:disabled)")], e = all.find((e) => !e.className.includes("amber")) ?? all[0]; e.click(); return e.innerText.replace(/\s+/g, " "); }), wanted = (await second()).next;
+  check(`${name}: a part waits for the bar line`, !!wanted && Math.abs(((wanted.at - (await second()).first) / (await second()).bar + 0.02) % 1) < 0.04, called);
+  await until(async () => !(await second()).next, 8); let s = await second(); check(`${name}: and comes in there`, s.shift === wanted?.shift && s.at >= wanted.at - 0.03 && s.at < wanted.at + 0.6, `moved by ${s.shift.toFixed(2)} s`); h = await hear(); check(`${name}: the beat goes on`, /x/.test(h.slice(4, 7)) && h[3] === "x", h);
+  await press(p, ".banks button", "MOVE"); await wait(150); const was = s; await pad("BEAT ▸"); await until(async () => !(await second()).next, 5); s = await second(); check(`${name}: a beat later`, Math.abs(s.shift - was.shift - was.bar / 4) < 1e-6);
+  await pad("LOUDER"); await pad("KEY +"); s = await second(); check(`${name}: louder and higher`, s.trim === was.trim + 1 && s.semitones === was.semitones + 1 && s.work); h = await hear(); check(`${name}: it plays on while its key changes`, /x/.test(h.slice(4, 7)), h);
+  check(`${name}: the new key is there`, await until(async () => !(await second()).work, 100)); s = await second();
+  await go(); await stage(p, "clash"); await stage(p, "on"); const again = await second(); check(`${name}: again, with that part on the drop`, Math.abs(again.shift - s.land) < 1e-6 && again.semitones === s.semitones && again.hand === "b"); h = await hear(); check(`${name}: in the mix as it was`, h[3] === "x" && h[7] === "-" && /x/.test(h.slice(4, 7)), h);
+  await p.close();
+}
+
 async function mine() {
   const { files, own, server } = await import("./far.mjs");
   const pc = await open("/?token_hash=x&type=email&fps");
@@ -80,6 +105,9 @@ async function clip() {
 }
 const part = process.argv[2] ?? "all", run = (f) => f.catch((e) => check("ran to the end", false, e.stack.slice(0, 400)));
 if (part === "all" || part === "pair") await run(pair());
+if (part === "all" || part === "flip") await run(flip(false).then(() => flip(true)));
+if (part === "flip1") await run(flip(false));
+if (part === "flip2") await run(flip(true));
 if (part === "all" || part === "mine") await run(mine());
 if (part === "all" || part === "clip") await run(clip());
 await browser.close(); process.exit(failed ? 1 : 0);

@@ -69,9 +69,9 @@ export class Player {
     this.peaks.add(slot, at, pcm[0], pcm[1]);
     this.send({ type: "audio", slot, at, left: pcm[0], right: pcm[1] }, [pcm[0].buffer, pcm[1].buffer]);
   }
-  /** A stretch of a second song's layer. `room` says where that song sits on the clock. */
+  /** A stretch of a second song's layer. `room` says where that song sits on the clock. Its peaks count from where it begins. */
   guest(k: number, at: number, pcm: [Int16Array, Int16Array], room: [number, number]) {
-    this.peaks.add(GUEST + k, at, pcm[0], pcm[1]);
+    this.peaks.add(GUEST + k, at - room[0], pcm[0], pcm[1]);
     this.send({ type: "audio", slot: GUEST + k, at, left: pcm[0], right: pcm[1], room }, [pcm[0].buffer, pcm[1].buffer]);
   }
   /** The same for all of a second song, in memory that its worker fills while it plays. `heard` tells of each stretch that is there. */
@@ -87,6 +87,10 @@ export class Player {
   }
   extend(frames: number) {
     this.send({ type: "extend", frames });
+  }
+  /** Move all of the second song on the clock, when the music reaches `at` or now. Seconds. */
+  shift(seconds: number, at: number | null = null) {
+    this.send({ type: "shift", frames: Math.round(seconds * SAMPLE_RATE), at: at === null ? null : Math.round(at * SAMPLE_RATE) });
   }
   mix(at: number, x: Stereo) {
     this.audio(MIX, at, [toPcm(x[0]), toPcm(x[1])]);

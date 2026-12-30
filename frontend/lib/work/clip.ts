@@ -9,7 +9,7 @@ import { safeName } from "../export/zip.ts";
 import { Display } from "../screen/display.ts";
 import { AMBER, RED } from "../screen/palette.ts";
 import { controls, deck, type Strip } from "../state/deck.ts";
-import { stack } from "../state/stack.ts";
+import type { StackState } from "../state/stack.ts";
 
 const W = 1080, H = 1920, FPS = 30, SECONDS = 15, TUBES: [number, number] = [W, 860], TOP = 560, M = 72;
 const VIDEO = 6_000_000, AUDIO = 192_000;
@@ -25,6 +25,9 @@ export interface ClipPlan {
   /** seconds of the deck's clock */
   from: number;
   drop: number;
+  /** the beat as it looks here, and how much later than it was laid it is heard */
+  guest: StackState;
+  shift: number;
   /** in order, the first one from the start */
   scenes: ClipScene[];
 }
@@ -51,10 +54,13 @@ export async function makeClip(plan: ClipPlan, progress: (done: number) => void,
   signal.throwIfAborted();
 
   // ---- everything it needs, as it is now
-  const s = { ...deck.get(), phase: "open" as const, playing: true, loop: null, view: "deck" as const }, both = stack.get();
+  const s = { ...deck.get(), phase: "open" as const, playing: true, loop: null, view: "deck" as const }, both = plan.guest, moved = Math.round(plan.shift * SAMPLE_RATE);
   const length = Math.min(SECONDS, s.total - plan.from), first = Math.round(plan.from * SAMPLE_RATE), frames = Math.round(length * SAMPLE_RATE);
   const slots = STEMS.flatMap((_, k) => [k, GUEST + k]), pcm = [];
-  for (const slot of slots) pcm.push(await controls.player.readPcm(slot, first, first + frames));
+  for (const slot of slots) {
+    const from = slot < GUEST ? first : first - moved;
+    pcm.push(await controls.player.readPcm(slot, from, from + frames));
+  }
   signal.throwIfAborted();
   const [left, right] = mixdown(pcm, plan.scenes.map(({ at, levels }) => ({ at: Math.max(0, Math.round(at * SAMPLE_RATE) - first), levels: slots.map((slot) => levels.find((l) => l.slot === slot)!.value) })), SAMPLE_RATE, SAMPLE_RATE * 0.4);
 

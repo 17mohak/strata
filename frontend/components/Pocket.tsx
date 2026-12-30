@@ -9,7 +9,9 @@ import { useStore } from "@/lib/state/store";
 import { clock } from "@/lib/text";
 import { AccountTray } from "./AccountTray";
 import { CrateTray } from "./CrateTray";
+import { useFace } from "./face";
 import { ExportTray } from "./ExportTray";
+import { FlipKey, useTurn } from "./FlipKey";
 import { Jog } from "./Jog";
 import { Key } from "./Key";
 import { MashTray } from "./MashTray";
@@ -36,7 +38,7 @@ const turned = (f: () => void) => {
 
 /** The song, and where in it we are. Slide a finger along it to go somewhere else. */
 function Track() {
-  const song = useStore(deck, (s) => s.song), a = useStore(deck, (s) => s.analysis);
+  const face = useFace();
   const time = useRef<HTMLSpanElement>(null), held = useRef(false);
   useTick(() => {
     const total = deck.get().total, t = controls.position, text = total ? `${clock(t)} / ${clock(total)}` : "";
@@ -61,8 +63,8 @@ function Track() {
         const dir = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
         if (dir) controls.jumpBars(dir);
       }}>
-      <span>{song?.title ?? "NO SONG"}</span>
-      <small><em>{[song?.artist, a && `${Math.round(a.grid.bpm)} BPM`, a?.key.camelot].filter(Boolean).join(", ")}</em><span ref={time} /></small>
+      <span>{face.title ?? "NO SONG"}</span>
+      <small><em>{[face.artist, face.bpm && `${Math.round(face.bpm)} BPM`, face.key].filter(Boolean).join(", ")}</em><span ref={time} /></small>
       <SongMap />
     </div>
   );
@@ -95,7 +97,7 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
   const phase = useStore(deck, (s) => s.phase), playing = useStore(deck, (s) => s.playing), ready = useStore(deck, (s) => !!s.song?.duration), known = useStore(deck, (s) => !!s.analysis);
   const view = useStore(deck, (s) => s.view), why = useStore(deck, (s) => s.why), clicks = useStore(deck, (s) => s.clicks);
   const sheet = useStore(deck, (s) => s.drawer), tab = useStore(deck, (s) => s.tab), user = useStore(account, (s) => s.user);
-  const guest = useStore(stack, (s) => s.guest), hand = useStore(stack, (s) => s.hand), mashed = useStore(stack, (s) => s.drop !== null);
+  const plate = useRef<HTMLDivElement>(null), back = useTurn(plate);
   const sideways = useSyncExternalStore(turned, () => matchMedia(SIDEWAYS).matches, () => false), upright = !sideways;
   const [big, setBig] = useState(false), grow = () => {
     controls.sound("slide");
@@ -113,13 +115,23 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
     });
     return () => void off();
   }, []);
+  // turning the deck over is of no use without the controls
+  useEffect(() => {
+    let was = stack.get().hand;
+    const off = stack.subscribe(() => {
+      const { hand, guest } = stack.get();
+      if (hand !== was && guest) setBig(false);
+      was = hand;
+    });
+    return () => void off();
+  }, []);
   const open = phase === "open" || phase === "cracking", canSplit = phase === "solid" && known;
   const toggle = (t: Tab) => {
     controls.sound("slide");
     deck.set((s) => ({ tab: t, drawer: !(s.drawer && s.tab === t) }));
   };
   return (
-    <main className={`table pocket ${big && upright ? "big" : ""}`}>
+    <main className={`table pocket ${big && upright ? "big" : ""} ${back ? "back" : ""}`}>
       <div className="chassis">
         <header className="plate head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -139,12 +151,13 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
           <span className="glare" aria-hidden />
           <span className="bezel" aria-hidden />
         </div>
-        <div className="plate panel" inert={big && upright}>
+        <div className="plate panel" ref={plate} inert={big && upright}>
           <div className="banks panels" role="tablist" aria-label="Panel">
             {PANELS.map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={panel === id} onClick={() => {
               controls.sound("detent");
               setPanel(id);
             }}><i className={`lamp ${panel === id ? "on" : ""}`} />{name}</button>)}
+            <FlipKey short />
           </div>
           {panel === "mixer" && <div className="strips">{LAYERS.map((s, i) => <Strip key={s} stem={s} index={i + 1} />)}</div>}
           {panel === "pads" && <Pads />}
@@ -174,7 +187,6 @@ export function Pocket({ onLoad }: { onLoad?: () => void }) {
               {tab === "crate" && <CrateTray onLoad={onLoad} open={sheet} />}
               {tab === "match" && <MatchTray open={sheet} />}
               {tab === "mash" && <MashTray open={sheet} />}
-              {tab === "stack" && guest && !mashed && <Slide on={hand === "b"} onChange={(v) => stack.set({ hand: v ? "b" : "a" })}>MIXER MOVES SONG 2</Slide>}
               {tab === "stack" && <StackTray open={sheet} />}
               {tab === "tune" && <TuneTray />}
               {tab === "export" && <ExportTray />}

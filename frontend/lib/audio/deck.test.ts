@@ -125,3 +125,55 @@ test("a second song in shared memory is heard as it is filled, wherever the one 
   x.set([1, 2, 3]);
   assert.deepEqual(read(0, 3), [1, 2, 3]);
 });
+
+/** A deck with a hum of the first song, and a second one whose every sample says where in it we are. */
+function pair(room: [number, number]) {
+  const d = new Made(), tell = (data: ToDeck) => d.port.onmessage({ data }), ramp = Int16Array.from({ length: room[1] }, (_, i) => i / 32), hum = Int16Array.from({ length: N }, (_, i) => 3000 * Math.sin((2 * Math.PI * 100 * i) / RATE));
+  tell({ type: "load", frames: N });
+  tell({ type: "audio", slot: 0, at: 0, left: hum, right: hum.slice() });
+  tell({ type: "audio", slot: GUEST, at: room[0], left: ramp, right: ramp.slice(), room });
+  tell({ type: "master", value: 1 });
+  const play = (blocks: number) => {
+    const out = new Float32Array(blocks * 128), r = new Float32Array(128);
+    for (let i = 0; i < blocks; i++) d.process([], [[out.subarray(i * 128, (i + 1) * 128), r]]);
+    return out;
+  };
+  return { tell, play };
+}
+/** the limiter gives everything back one block later */
+const LATE = 128, UNIT = 1.5 / 32768;
+
+test("the second song moves on the clock at the very frame, and from before the first one's start", () => {
+  const { tell, play } = pair([-RATE, 8 * RATE]);
+  tell({ type: "gain", slot: GUEST, value: 1, ms: 1 });
+  play(60);
+  tell({ type: "play", on: true });
+  tell({ type: "seek", frame: 2 * RATE });
+  tell({ type: "shift", frames: RATE / 2, at: 2 * RATE + 5000 });
+  const x = play(80), where = (i: number) => Math.round((x[i + LATE] / UNIT) * 32);
+  for (const i of [600, 3000, 4990]) assert.ok(Math.abs(where(i) - (3 * RATE + i)) < 64, `at ${i}: ${where(i)}`);
+  for (const i of [5000 + 256, 7000, 9000]) assert.ok(Math.abs(where(i) - (3 * RATE + i - RATE / 2)) < 64, `at ${i}: ${where(i)}`);
+});
+test("the first song does not notice", () => {
+  const sound = (moved: boolean) => {
+    const { tell, play } = pair([0, 8 * RATE]);
+    tell({ type: "gain", slot: 0, value: 1, ms: 1 });
+    tell({ type: "play", on: true });
+    play(100);
+    if (moved) tell({ type: "shift", frames: 12345, at: null });
+    return play(40);
+  };
+  const a = sound(false), b = sound(true);
+  assert.ok(a.some((v) => Math.abs(v) > 0.05));
+  a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6));
+});
+test("a move that waits is made when a jump goes past its place", () => {
+  const { tell, play } = pair([0, 8 * RATE]);
+  tell({ type: "gain", slot: GUEST, value: 1, ms: 1 });
+  play(60);
+  tell({ type: "play", on: true });
+  tell({ type: "shift", frames: 1000, at: 3 * RATE });
+  tell({ type: "seek", frame: 4 * RATE });
+  const x = play(20);
+  assert.ok(Math.abs((x[1000 + LATE] / UNIT) * 32 - 4 * RATE) < 64);
+});

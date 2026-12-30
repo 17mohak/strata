@@ -7,7 +7,7 @@
  *   like a platter returning to the motor.
  */
 import { Limiter } from "./limiter.ts";
-import { HEADROOM, METER, SLOTS, type FromDeck, type ToDeck } from "./protocol.ts";
+import { GUEST, HEADROOM, METER, SLOTS, type FromDeck, type ToDeck } from "./protocol.ts";
 
 declare const sampleRate: number;
 declare function registerProcessor(name: string, ctor: unknown): void;
@@ -37,7 +37,10 @@ class Deck extends AudioWorkletProcessor {
   private master = 0.9;
   private masterGoal = 0.9;
   /** the voice being faded out after a jump */
-  private ghost = { pos: 0, rate: 0, left: 0 };
+  private ghost = { pos: 0, rate: 0, left: 0, shift: 0 };
+  /** how much later than it was laid the second song is heard, and a move of it that waits for its frame */
+  private shift = 0;
+  private turn: { shift: number; at: number } | null = null;
   private fadeIn = 0;
   /** a split under way: the platter is stopping */
   private brake: { left: number; total: number; to: number; thud: number } | null = null;
@@ -66,8 +69,12 @@ class Deck extends AudioWorkletProcessor {
         this.frames = m.frames;
         this.pos = this.rate = this.wraps = 0;
         this.playing = false;
-        this.loop = this.brake = null;
+        this.loop = this.brake = this.turn = null;
+        this.shift = 0;
         this.due = [];
+        break;
+      case "shift":
+        this.turn = { shift: m.frames, at: m.at ?? -Infinity };
         break;
       case "extend":
         this.frames = m.frames;
@@ -156,13 +163,20 @@ class Deck extends AudioWorkletProcessor {
   }
 
   private jump(to: number) {
-    this.ghost = { pos: this.pos, rate: this.rate, left: FADE };
+    this.ghost = { pos: this.pos, rate: this.rate, left: FADE, shift: this.shift };
     this.fadeIn = FADE;
     this.pos = to;
   }
+  /** The second song goes to another place under the first one. The old one fades out as after a jump, and what stays put adds up to itself. */
+  private move(shift: number) {
+    this.turn = null;
+    if (shift === this.shift) return;
+    if (this.rate !== 0) this.jump(this.pos);
+    this.shift = shift;
+  }
 
   /** Mix `n` frames of every layer into the bus, from `pos` at `rate`, under a linear ramp of gain. */
-  private render(pos: number, rate: number, n: number, at: number, from: number, to: number, meter: boolean): number {
+  private render(pos: number, rate: number, n: number, at: number, from: number, to: number, meter: boolean, shift = this.shift): number {
     const { busL, busR } = this;
     const exact = rate === 1 && Number.isInteger(pos);
     for (let s = 0; s < SLOTS; s++) {
@@ -172,7 +186,7 @@ class Deck extends AudioWorkletProcessor {
       let g = this.gain[s];
       if (g < 1e-5 && g1 < 1e-5) continue;
       const k = this.glide[s];
-      let p = pos - this.base[s], ramp = from, peak = this.peak[s], sl = 0, sr = 0;
+      let p = pos - this.base[s] - (s >= GUEST ? shift : 0), ramp = from, peak = this.peak[s], sl = 0, sr = 0;
       const step = (to - from) / n;
       for (let i = 0; i < n; i++, p += rate, ramp += step) {
         g += (g1 - g) * k;
@@ -224,7 +238,7 @@ class Deck extends AudioWorkletProcessor {
         this.rate = 1;
         this.fadeIn = FADE;
       } else if (!this.touch && this.rate === 1 && target === 0) {
-        this.ghost = { pos: this.pos, rate: 1, left: FADE };
+        this.ghost = { pos: this.pos, rate: 1, left: FADE, shift: this.shift };
         this.rate = 0;
       } else this.rate = Math.abs(target - stepped) < 0.002 ? target : stepped;
       if (this.rate === 1 && !Number.isInteger(this.pos)) this.pos = Math.round(this.pos);
@@ -232,6 +246,10 @@ class Deck extends AudioWorkletProcessor {
       let done = 0;
       while (done < n) {
         let run = n - done;
+        if (this.turn) {
+          if (this.pos >= this.turn.at) this.move(this.turn.shift);
+          else if (this.rate > 0) run = Math.min(run, Math.ceil((this.turn.at - this.pos) / this.rate));
+        }
         if (this.fadeIn > 0) run = Math.min(run, this.fadeIn);
         const loop = this.loop;
         if (loop && this.rate > 0 && this.pos < loop[1]) {
@@ -257,7 +275,7 @@ class Deck extends AudioWorkletProcessor {
       const g = this.ghost;
       if (g.left > 0 && g.rate !== 0) {
         const run = Math.min(n, g.left);
-        g.pos = this.render(g.pos, g.rate, run, 0, g.left / FADE, (g.left - run) / FADE, false);
+        g.pos = this.render(g.pos, g.rate, run, 0, g.left / FADE, (g.left - run) / FADE, false, g.shift);
         g.left -= run;
       }
       if (this.pos >= this.frames && this.rate > 0) {

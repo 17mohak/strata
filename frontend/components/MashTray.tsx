@@ -70,6 +70,7 @@ export function MashTray({ open }: { open: boolean }) {
           }}>TAKE IT OFF</button>
         </div>}
         {on && <VideoKey className="go" />}
+        {on && <p className="fine">FLIP turns the deck over to the beat: its layers, its parts, its key.</p>}
       </fieldset>
     </div>
   );

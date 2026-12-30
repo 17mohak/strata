@@ -3,6 +3,7 @@ import { controls, deck } from "@/lib/state/deck";
 import { canSend, chosen, end, film, mash, send, swap } from "@/lib/state/mash";
 import { stack } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
+import { FlipKey } from "./FlipKey";
 
 /** Trade the two songs. Only where the beat's song has a singer of its own. */
 export function SwapKey({ className }: { className: string }) {
@@ -31,6 +32,7 @@ export function MashBar() {
     <div className={`readout mashbar ${stage}`}>
       <p><span>VOICE <b>{voice}</b></span><span>BEAT <b>{beat}</b>{coming !== null && <i title="How much of the beat is ready">{coming}%</i>}</span></p>
       <div>
+        <FlipKey short />
         <SwapKey className="flatkey" />
         <VideoKey className="flatkey" />
         <button type="button" className="flatkey" aria-label="Take the beat off" title="Back to the song by itself" onClick={() => {

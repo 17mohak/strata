@@ -5,7 +5,7 @@
  */
 import { GUEST } from "../audio/protocol.ts";
 import { barTime } from "../engine/metre.ts";
-import { STEMS, type Relief, type Stem } from "../engine/types.ts";
+import { STEMS, type Grid, type Relief, type Stem } from "../engine/types.ts";
 import { bestShift, planMash, sings, type Mash, type Side } from "../mix/mash.ts";
 import { keyRelation } from "../mix/camelot.ts";
 import { beatClock } from "../mix/clock.ts";
@@ -14,7 +14,7 @@ import { audible, controls, deck, freshStrips, taper, type Strip } from "./deck.
 import { DEMOS, loadLight, PAIR } from "./demos.ts";
 import { waysTo } from "./layers.ts";
 import { allSongs, asShown } from "./library.ts";
-import { fetchGuest, hand, inKey, place, places, small, stack, takeOff, whenReady } from "./stack.ts";
+import { fetchGuest, hand, inKey, place, places, seen, settled, slide, small, stack, takeOff, whenReady } from "./stack.ts";
 import { Store } from "./store.ts";
 import { keep } from "./save.ts";
 import { makeClip } from "../work/clip.ts";
@@ -94,10 +94,14 @@ export function timesOf(m: Mash): Times {
 }
 export type Scene = "clash" | "breath" | "on";
 type Strips = Record<Stem, Strip>;
+/** the faders of both songs */
+export interface Mix { a: Strips; b: Strips }
 const only = (keep: Stem[]): Strips => Object.fromEntries(STEMS.map((s) => [s, { ...freshStrips()[s], mute: !keep.includes(s) }])) as Strips;
-/** Which layers of the two songs play. */
-export const stripsOf = (scene: Scene): { a: Strips; b: Strips } =>
-  scene === "clash" ? { a: freshStrips(), b: freshStrips() } : { a: only(["vocals"]), b: only(scene === "on" ? ["drums", "bass", "other"] : []) };
+const voices = (x: Strips): Strips => ({ ...only([]), vocals: x.vocals });
+/** One singer, and everything but the singer from the other song. */
+const plain = (): Mix => ({ a: only(["vocals"]), b: only(["drums", "bass", "other"]) });
+/** Which layers of the two songs play, if they end up as in `mix`. */
+export const stripsOf = (scene: Scene, mix = plain()): Mix => (scene === "clash" ? { a: freshStrips(), b: freshStrips() } : scene === "on" ? mix : { a: voices(mix.a), b: voices(mix.b) });
 /** Two whole songs are louder than one, so they step back until the drop. */
 const BACK = 0.62;
 /** The level of every slot for two rows of faders, and in a scene. */
@@ -105,8 +109,8 @@ export function mixed(a: Strips, b: Strips, trim: number, dim = 1): { slot: numb
   const value = (x: Strips, s: Stem) => (audible(x, s) ? taper(x[s].level) * dim : 0);
   return STEMS.flatMap((s, k) => [{ slot: k, value: value(a, s) }, { slot: GUEST + k, value: value(b, s) * 10 ** (trim / 20) }]);
 }
-export function levelsOf(scene: Scene, trim: number) {
-  const { a, b } = stripsOf(scene);
+export function levelsOf(scene: Scene, trim: number, mix?: Mix) {
+  const { a, b } = stripsOf(scene, mix);
   return mixed(a, b, trim, scene === "clash" ? BACK : 1);
 }
 /** A drum on the beat must find its layer open. */
@@ -123,7 +127,7 @@ function balance(a: Side, b: Side, m: Mash): number {
   return Number.isFinite(db) ? Math.round(Math.max(-9, Math.min(6, db)) * 2) / 2 : 0;
 }
 
-let run: AbortController | null = null, watch = 0;
+let run: AbortController | null = null, watch = 0, fitted: Grid | null = null;
 const work = (text: string, progress: number | null = null) => mash.set({ work: { text, progress } });
 const stop = () => window.clearInterval(watch);
 
@@ -132,12 +136,19 @@ export async function go() {
   const { voice: v, beat: b, songs } = mash.get(), voice = songs.find((c) => c.id === v), beat = songs.find((c) => c.id === b);
   if (!voice || !beat) return;
   const { mash: m, stage } = mash.get();
-  // the same two again: the beat is already where it belongs
-  if (m && stage !== "loading" && deck.get().song?.id === v && stack.get().guest?.id === b) return begin(timesOf(m), stack.get().trim);
+  const again = m && stage !== "loading" && deck.get().song?.id === v && deck.get().analysis?.grid === fitted && stack.get().guest?.id === b ? m : null, mix = stage === "on" ? { a: deck.get().strips, b: stack.get().strips } : undefined;
+  // the same two again, as they were mixed, and with the part that was called in last on the drop
+  if (again && (deck.get().analysis!.grid.steady || !stack.get().at)) return begin(timesOf(again), mix);
   run?.abort();
   run = new AbortController();
   const { signal } = run;
   stop();
+  if (again) {
+    // the first song's tempo moves, and the beat was laid for the bar where a part came in, so it has to go back first
+    const t = timesOf(again);
+    mash.set({ stage: "loading", clip: null });
+    return ahead(t.start, signal).then(() => begin(t, mix), () => {});
+  }
   mash.set({ stage: "loading", mash: null, clip: null }); // first, or the beat leaving below would end this one
   takeOff();
   controls.player.wake();
@@ -157,8 +168,9 @@ export async function go() {
     hand(beat.id, got.pcm, got.fetched, got.guest.analysis.relief);
     stack.set({ guest: got.guest, plans: [m.plan, ...places(analysis, levels, got.guest)].map((p) => inKey(p, analysis, got.guest.analysis, semitones)), sound: true, trim, semitones, drop: t.drop, strips: freshStrips() });
     mash.set({ mash: m });
+    fitted = analysis.grid;
     await ahead(t.start, signal);
-    begin(t, trim);
+    begin(t);
   } catch (e) {
     if (signal.aborted) return;
     takeOff();
@@ -196,9 +208,10 @@ function ahead(from: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function begin(t: Times, trim: number) {
-  const { player } = controls, { a, b } = stripsOf("clash");
+function begin(t: Times, mix?: Mix) {
+  const { player } = controls, { a, b } = stripsOf("clash"), { trim } = stack.get();
   stop();
+  slide(stack.get().land);
   controls.setLoop(null);
   deck.set({ strips: a });
   stack.set({ strips: b });
@@ -210,10 +223,10 @@ function begin(t: Times, trim: number) {
   deck.set({ view: "deck", playing: true });
   mash.set({ stage: "clash", work: null });
   for (const { slot, value } of levelsOf("clash", trim)) player.gain(slot, value, 5);
-  player.due((["breath", "on"] as const).flatMap((scene) => levelsOf(scene, trim).map((l) => ({ ...l, at: (scene === "on" ? t.drop : t.breath) - EARLY }))));
+  player.due((["breath", "on"] as const).flatMap((scene) => levelsOf(scene, trim, mix).map((l) => ({ ...l, at: (scene === "on" ? t.drop : t.breath) - EARLY }))));
   player.play(true);
   const put = (scene: Scene) => {
-    const { a, b } = stripsOf(scene);
+    const { a, b } = stripsOf(scene, mix);
     deck.set({ strips: a });
     stack.set({ strips: b });
     mash.set({ stage: scene });
@@ -230,13 +243,13 @@ function begin(t: Times, trim: number) {
       if (stage !== "clash") return;
       put("breath");
       // a pause on the way settles what was still to come, so it is said again
-      for (const { slot, value } of levelsOf("breath", trim)) player.gain(slot, value, 5);
-      return player.due(levelsOf("on", trim).map((l) => ({ ...l, at: t.drop - EARLY })));
+      for (const { slot, value } of levelsOf("breath", trim, mix)) player.gain(slot, value, 5);
+      return player.due(levelsOf("on", trim, mix).map((l) => ({ ...l, at: t.drop - EARLY })));
     }
     // the drop, or someone went elsewhere in the song: from here on the mixer is theirs
     stop();
     put("on");
-    for (const { slot, value } of levelsOf("on", trim)) player.gain(slot, value, 5);
+    for (const { slot, value } of levelsOf("on", trim, mix)) player.gain(slot, value, 5);
   }, 20);
 }
 
@@ -267,29 +280,34 @@ for (const s of [deck, stack]) s.subscribe(() => {
 // ------------------------------------------------------------ the clip
 
 /** The mixer as it stands, to know whether a clip still shows it. */
-const mixer = () => JSON.stringify([deck.get().strips, stack.get().strips, stack.get().trim]);
+const mixer = () => JSON.stringify([deck.get().strips, stack.get().strips, stack.get().trim, stack.get().land, stack.get().semitones, stack.get().at]);
 let clipped = "";
 for (const s of [deck, stack]) s.subscribe(() => {
   if (mash.get().clip?.file && clipped !== mixer()) mash.set({ clip: null });
 });
 
-/** Fifteen seconds from one bar before the drop, with the faders as they stand now. */
+/** Fifteen seconds from one bar before the drop, with the faders as they stand now and the part of the beat that was called in last. */
 export async function film() {
   const { mash: m, stage, songs, voice: v, beat: b, clip } = mash.get(), voice = songs.find((c) => c.id === v), beat = songs.find((c) => c.id === b), { analysis, strips, song } = deck.get(), both = stack.get();
   if (!m || stage !== "on" || clip || !voice || !beat || !analysis || song?.id !== v || both.guest?.id !== b) return;
-  const { signal } = run!, t = timesOf(m), from = Math.max(0, barTime(analysis.grid, m.plan.aBar - 1)), of = (c: Choice) => ({ title: c.title, artist: c.artist, demo: DEMOS.find((d) => d.id === c.id) });
-  const scene = (name: Scene, at: number) => ({ at: at - EARLY, ...stripsOf(name), levels: levelsOf(name, both.trim) });
+  const { signal } = run!, t = timesOf(m), mix = { a: strips, b: both.strips }, { land } = both, from = Math.max(0, barTime(analysis.grid, m.plan.aBar - 1)), of = (c: Choice) => ({ title: c.title, artist: c.artist, demo: DEMOS.find((d) => d.id === c.id) });
+  const scene = (name: Scene, at: number) => ({ at: at - EARLY, ...stripsOf(name, mix), levels: levelsOf(name, both.trim, mix) });
+  if (!analysis.grid.steady && both.at) {
+    // for the same reason
+    if (deck.get().playing) controls.toggle();
+    place(0, from);
+  }
   clipped = mixer();
   mash.set({ clip: { done: 0, file: null } });
   try {
     // the beat may still be on its way through the worker
-    while (stack.get().work && (stack.get().work!.progress ?? 0) * (both.span[1] - both.span[0]) < from + 16 - t.start) {
+    while (!settled(from - land, from + 15 - land)) {
       await new Promise((r) => setTimeout(r, 150));
       signal.throwIfAborted();
     }
     const file = await makeClip({
-      voice: of(voice), beat: of(beat), from, drop: t.drop,
-      scenes: [scene("clash", from + EARLY), scene("breath", t.breath), { at: t.drop - EARLY, a: strips, b: both.strips, levels: mixed(strips, both.strips, both.trim) }],
+      voice: of(voice), beat: of(beat), from, drop: t.drop, shift: land, guest: { ...stack.get(), ...seen(land) },
+      scenes: [scene("clash", from + EARLY), scene("breath", t.breath), scene("on", t.drop)],
     }, (done) => mash.set({ clip: { done, file: null } }), signal);
     signal.throwIfAborted();
     mash.set({ clip: { done: 1, file } });
