@@ -1,4 +1,5 @@
 import { fromPcm, GUEST, METER, MIX, SLOTS, toPcm, type FromDeck, type ToDeck } from "./protocol.ts";
+import { rouse } from "./awake.ts";
 import { Flow } from "./clock.ts";
 import { Peaks } from "./peaks.ts";
 import { SAMPLE_RATE, STEMS, type Stem, type Stereo } from "../engine/types.ts";
@@ -25,6 +26,8 @@ export class Player {
     const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session) session.type = "playback";
     this.quick = new AudioContext({ latencyHint: "interactive" });
+    // Coming back from another app, for instance the one that confirmed a sign-in. Before the first press there is nothing to bring back.
+    document.addEventListener("visibilitychange", () => !document.hidden && this.ctx.currentTime > 0 && this.wake());
     this.ready = this.start();
   }
 
@@ -57,7 +60,7 @@ export class Player {
 
   /** Browsers only allow sound after a gesture; every control that makes sound calls this first. */
   wake() {
-    for (const c of [this.ctx, this.quick]) if (c.state !== "running" && c.state !== "closed") void c.resume().catch(() => {}); // a phone call leaves it "interrupted"
+    for (const c of [this.ctx, this.quick]) void rouse(c);
   }
 
   load(frames: number) {

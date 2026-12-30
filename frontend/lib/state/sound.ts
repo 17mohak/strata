@@ -4,7 +4,7 @@
  * on the server send anything: see supabase/sound.sql. With Google Drive on, new songs go there instead (drive.ts), and what is
  * here already stays and can still be fetched.
  */
-import { decode } from "../audio/decode.ts";
+import { decode, mute } from "../audio/decode.ts";
 import { STEMS, type Stem } from "../engine/types.ts";
 import type { KeyValue, User } from "../sync/types.ts";
 import { listCrate } from "./library.ts";
@@ -181,22 +181,28 @@ export async function readAll(r: Response, size: number, progress: Playing["prog
   }
   return new Blob(chunks).arrayBuffer();
 }
-/** Layers are stored with room above them (HEADROOM), and a parcel holds them just so. Making that room once more would make the song quieter. */
-export const asStored = (x: Float32Array): Int16Array => Int16Array.from(x, (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32768))));
+/**
+ * Layers are stored with room above them (HEADROOM), and a parcel holds them just so. Making that room once more would make the song quieter.
+ * `frames` long, because the codec may add or drop a few at the end. A plain loop: Int16Array.from takes seconds and hundreds of MB for a song.
+ */
+export function asStored(x: Float32Array, frames = x.length): Int16Array {
+  const out = new Int16Array(frames);
+  for (let i = Math.min(frames, x.length) - 1; i >= 0; i--) out[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * 32768)));
+  return out;
+}
 /** Unpack a song. The layers come one by one through `layer`, as they are decoded. */
 export async function play(data: ArrayBuffer, ctx: BaseAudioContext, on: Playing, signal: AbortSignal) {
   const parcel = unpack(data);
   if (signal.aborted) return;
   on.start(parcel);
+  let heard = false;
   for (const s of STEMS) {
     const sides = await decode(ctx, parcel.layers[s].buffer);
     if (signal.aborted) return;
-    on.layer(s, sides.map((side) => {
-      const out = new Int16Array(parcel.frames); // the codec may add or drop a few frames at the end
-      out.set(asStored(side.subarray(0, parcel.frames)));
-      return out;
-    }) as [Int16Array, Int16Array]);
+    heard ||= !mute(sides);
+    on.layer(s, sides.map((side) => asStored(side, parcel.frames)) as [Int16Array, Int16Array]);
   }
+  if (!heard) throw new Error("This browser made silence of it.");
 }
 export const fetchSound = async (id: string, ctx: BaseAudioContext, on: Playing, signal: AbortSignal) =>
   play(await readAll(await stored(id, signal), sound.get().have[id], on.progress), ctx, on, signal);
