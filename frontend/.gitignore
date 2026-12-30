@@ -42,5 +42,6 @@ next-env.d.ts
 
 # built or copied by scripts/prepare.mjs
 public/worklets/
+public/demos/light.json
 public/ort/
 public/models/

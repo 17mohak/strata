@@ -2,10 +2,11 @@
  * The second song on the first one's clock: at its tempo, and moved to its key if need be. Every layer is worked out ahead of time.
  * Drums have no key, so they only follow the tempo. The same goes for every sudden start in the other layers, see shift.ts.
  */
+import { makeStretcher, STRETCH_CHANNELS as CHANNELS } from "../audio/stretcher.ts";
 import { STEMS } from "../engine/types.ts";
 import { timeInB, type WarpPoint } from "./align.ts";
 import { Faster, Notes, Parts, Vocoder, type Read } from "./shift.ts";
-import { StemStretcher } from "./stretch.ts";
+import type { StemStretcher } from "./stretch.ts";
 
 export interface Lay {
   warp: WarpPoint[];
@@ -18,7 +19,7 @@ export interface Lay {
 /** Left and right of each layer, in STEMS order, as the deck stores them. */
 export type Layers = [Int16Array, Int16Array][];
 
-const BLOCK = 128, STEP = 1024, CHANNELS = STEMS.length * 2, DRUMS = STEMS.indexOf("drums"), BASS = STEMS.indexOf("bass");
+const BLOCK = 128, STEP = 1024, DRUMS = STEMS.indexOf("drums"), BASS = STEMS.indexOf("bass");
 
 /** One pass over the first song's clock, from `from` on. Both in frames. */
 export class Pass {
@@ -35,7 +36,7 @@ export class Pass {
     this.inB = (frame) => timeInB(warp, frame / rate) * rate;
     const factor = 2 ** (semitones / 12), read = ([l, r]: Layers[number]): Read => (at, frames, left, right) => {
       const from = Math.min(frames, Math.max(0, -at)), to = Math.max(from, Math.min(frames, l.length - at));
-      if (to - from < frames) left.fill(0, 0, frames), right.fill(0, 0, frames);
+      if (to - from < frames) for (const x of [left, right]) x.fill(0, 0, frames);
       for (let i = from; i < to; i++) {
         left[i] = l[at + i] * unit;
         right[i] = r[at + i] * unit;
@@ -53,8 +54,7 @@ export class Pass {
       still[k] = parts.struck;
       return new Faster(new Vocoder(parts.rings, where), factor);
     });
-    // Attacks are read from the drums alone: in the full mix a loud bass or voice hides many hits.
-    this.steady = new StemStretcher({ channels: CHANNELS, sampleRate: rate, onsetChannels: [2 * DRUMS, 2 * DRUMS + 1] });
+    this.steady = makeStretcher(rate);
     this.steady.source = (at, frames, into) => still.forEach((f, k) => f(at, frames, into[2 * k], into[2 * k + 1]));
     this.steady.seek(this.inB(from));
     this.steady.prepare();

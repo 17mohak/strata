@@ -6,11 +6,14 @@
 import type { BarLevels } from "../engine/events.ts";
 import { STEMS, type Analysis, type Relief, type Stem } from "../engine/types.ts";
 import { planMix, timeInA, timeInB, type MixPlan } from "../mix/align.ts";
+import { keyRelation } from "../mix/camelot.ts";
 import { findClashes, type Clash } from "../mix/clash.ts";
-import type { StretchJob, StretchNews } from "../work/stretch.worker.ts";
+import type { Layers } from "../mix/render.ts";
+import type { StretchNews, ToStretch } from "../work/stretch.worker.ts";
 import { controls, deck, freshStrips, type Strip } from "./deck.ts";
 import { DEMOS, loadAnalysis, loadLayers } from "./demos.ts";
-import { asShown, getSong, loadAudio } from "./library.ts";
+import { loadLayers as loadSound } from "./layers.ts";
+import { asShown, getSong, makeRoom, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 
 export interface Guest {
@@ -37,17 +40,64 @@ export interface StackState {
   /** whose layers the faders move */
   hand: "a" | "b";
   work: { text: string; progress: number | null } | null;
-  /** its sound is on this device */
+  /** its sound could be fetched */
   sound: boolean;
+  /** how far its pitch is moved */
+  semitones: number;
+  /** One singer over the other song's beat, so each layer belongs to one of the two: the second when that beat drops. See mash.ts. */
+  drop: number | null;
 }
-const EMPTY = (): StackState => ({ guest: null, plans: [], at: 0, clashes: [], relief: null, marks: null, span: [0, 0], trim: 0, strips: freshStrips(), hand: "a", work: null, sound: false });
+const EMPTY = (): StackState => ({ guest: null, plans: [], at: 0, clashes: [], relief: null, marks: null, span: [0, 0], trim: 0, strips: freshStrips(), hand: "a", work: null, sound: false, semitones: 0, drop: null });
 export const stack = new Store<StackState>(EMPTY());
 
-let pcm: [Int16Array, Int16Array][] | null = null;
 let worker: Worker | null = null;
+/** the song whose layers the worker holds, and what to do with them once it is done */
+let held: string | null = null, after: Extract<ToStretch, { type: "lay" }>["after"];
 let job = 0;
 let room: [number, number] = [0, 0];
 let opening: AbortController | null = null;
+/** told how much of the second song is ready, for whoever waits for it */
+let onReady: ((share: number) => void) | null = null;
+
+/** Phones have little memory, and two songs of four layers are a lot. */
+export const small = () => matchMedia("(pointer: coarse)").matches;
+
+const wordy = (e: unknown) => (e as Error).message;
+
+/** A song as it goes on top, wherever its sound is kept. `pcm` is null when it is nowhere. */
+export async function fetchGuest(id: string, signal: AbortSignal, progress: (share: number) => void): Promise<{ guest: Guest; pcm: Layers | null; fetched: boolean }> {
+  const demo = DEMOS.find((d) => d.id === id);
+  if (demo) {
+    const guest = { id, title: demo.title, artist: demo.artist, ...(await loadAnalysis(demo, signal)) }, got = {} as Record<Stem, Layers[number]>;
+    await loadLayers(demo, controls.player.ctx, (s, pcm, done) => {
+      got[s] = pcm;
+      progress(done);
+    }, signal);
+    return { guest, pcm: STEMS.map((k) => got[k]), fetched: false };
+  }
+  const s = await getSong(id);
+  if (!s) throw new Error("That song is no longer in the crate.");
+  const found = await loadSound(id, controls.player.ctx, { progress, signal });
+  // what came from elsewhere brings its picture along
+  const shown = asShown(found?.relief ? { ...s, analysis: { ...s.analysis, relief: found.relief } } : s);
+  return { guest: { id, title: s.title, artist: s.artist, ...shown }, pcm: found && STEMS.map((k) => found.layers[k]), fetched: !!found?.relief };
+}
+
+/** Hand the layers to the worker. They are gone from here afterwards. */
+export function hand(id: string, pcm: Layers | null, fetched: boolean, relief: Relief) {
+  worker ??= startWorker();
+  held = pcm && id;
+  after = { drop: small(), keep: null };
+  if (!pcm) return worker.postMessage({ type: "forget" } satisfies ToStretch);
+  if (fetched) {
+    // next time it opens from this device
+    after.keep = id;
+    arriving = relief;
+    void makeRoom(pcm[0][0].length * 16, id).catch(() => {});
+  }
+  worker.postMessage({ type: "song", pcm } satisfies ToStretch, pcm.flatMap(([l, r]) => [l.buffer, r.buffer]));
+}
+let arriving: Relief | null = null;
 
 export async function bring(id: string) {
   const host = deck.get().song?.id;
@@ -57,35 +107,20 @@ export async function bring(id: string) {
   takeOff();
   stack.set({ work: { text: "Fetching the second song", progress: null } });
   try {
-    const demo = DEMOS.find((d) => d.id === id);
-    let guest: Guest, sound: Record<Stem, [Int16Array, Int16Array]> | null;
-    if (demo) {
-      guest = { id, title: demo.title, artist: demo.artist, ...(await loadAnalysis(demo, signal)) };
-      const got = {} as Record<Stem, [Int16Array, Int16Array]>;
-      await loadLayers(demo, controls.player.ctx, (s, pcm, progress) => {
-        got[s] = pcm;
-        stack.set((d) => ({ work: d.work && { ...d.work, progress } }));
-      }, signal);
-      sound = got;
-    } else {
-      const s = await getSong(id);
-      if (!s) throw new Error("That song is no longer in the crate.");
-      guest = { id, title: s.title, artist: s.artist, ...asShown(s) };
-      sound = s.audio ? await loadAudio(id) : null;
-    }
+    const { guest, pcm, fetched } = await fetchGuest(id, signal, (progress) => stack.set((d) => ({ work: d.work && { ...d.work, progress } })));
     if (signal.aborted || deck.get().song?.id !== host) return;
-    pcm = sound && STEMS.map((k) => sound[k]);
     const a = deck.get();
     if (!a.analysis || !a.levels) return;
     const plans = places(a.analysis, a.levels, guest);
     if (!plans.length) throw new Error("These two songs are too short to lay over each other.");
-    stack.set({ guest, plans, sound: !!sound, trim: match(a.levels, guest.levels) });
+    hand(id, pcm, fetched, guest.analysis.relief);
+    stack.set({ guest, plans, sound: !!pcm, trim: match(a.levels, guest.levels) });
     controls.sound("slide");
     place(0);
   } catch (e) {
     if (signal.aborted) return;
     stack.set({ work: null });
-    controls.notice((e as Error).message);
+    controls.notice(wordy(e));
   }
 }
 
@@ -93,7 +128,7 @@ export async function bring(id: string) {
 const clashesOf = (p: MixPlan, a: Analysis, la: BarLevels, g: Guest) => findClashes(p, a, g.analysis, la, g.levels).filter((c) => c.kind !== "key" || c.key!.sharedNotes < 6);
 
 /** The best places by structure, reordered so that those with the least clashing come first. */
-function places(a: Analysis, la: BarLevels, g: Guest): MixPlan[] {
+export function places(a: Analysis, la: BarLevels, g: Guest): MixPlan[] {
   const all = new Map([...planMix(a, g.analysis, { limit: 10 }), ...entries(a, g.analysis)].map((p) => [p.aBar, p]));
   const cost = (p: MixPlan) => clashesOf(p, a, la, g).reduce((n, c) => n + c.severity * (c.endBar - c.startBar), 0) / Math.max(1, p.overlap.endBar - p.overlap.startBar);
   return [...all.values()].map((p) => ({ p, v: p.score - 0.6 * cost(p) })).sort((x, y) => y.v - x.v).slice(0, 8).map((x) => x.p);
@@ -114,36 +149,68 @@ function match(a: BarLevels, b: BarLevels): number {
   return Math.round(Math.max(-9, Math.min(6, loud(a) - loud(b))) * 2) / 2;
 }
 
-/** Put the guest at one of its places and render it there. */
-export function place(at: number) {
-  const { guest, plans } = stack.get(), a = deck.get();
+/** The same place with the second song in another key. */
+export const inKey = (p: MixPlan, a: Analysis, b: Analysis, semitones: number): MixPlan => (semitones ? { ...p, key: { ...p.key, locked: keyRelation(a.key, b.key, semitones) } } : p);
+
+const LONGEST = 240; // seconds of the second song on a device with little memory
+/** Put the guest at one of its places and render it there, beginning at `from` seconds if someone waits to hear it from there. */
+export function place(at: number, from?: number) {
+  const { guest, plans, semitones } = stack.get(), a = deck.get();
   const plan = plans[at];
   if (!guest || !plan || !a.analysis || !a.levels) return;
-  const start = timeInA(plan.warp, 0), end = timeInA(plan.warp, guest.analysis.duration), span: [number, number] = [Math.max(0, start), end];
-  const total = Math.max(a.song!.duration, end);
-  stack.set({ at, span, clashes: clashesOf(plan, a.analysis, a.levels, guest), relief: moved(guest.analysis.relief, plan, total), marks: landmarks(guest.analysis, plan) });
+  let start = Math.max(0, timeInA(plan.warp, 0)), end = timeInA(plan.warp, guest.analysis.duration);
+  const begin = Math.max(start, Math.min(end, from ?? start));
+  if (small() && end - start > LONGEST) {
+    start = Math.max(start, Math.min(begin - LONGEST / 6, end - LONGEST));
+    end = start + LONGEST;
+  }
+  const span: [number, number] = [start, end], total = Math.max(a.song!.duration, end);
+  stack.set({ at, span, clashes: clashesOf(plan, a.analysis, a.levels, guest), relief: moved(guest.analysis.relief, plan, total, span), marks: landmarks(guest.analysis, plan) });
   controls.extend(total);
   controls.clearGuest();
   mixGuest(5);
-  if (!pcm) return stack.set({ work: null });
-  stack.set({ work: { text: "Matching the tempo", progress: 0 } });
-  worker ??= startWorker();
-  const rate = 44100;
-  room = [Math.round(span[0] * rate), Math.round(end * rate) - Math.round(span[0] * rate)];
-  worker.postMessage({ job: ++job, pcm: pcm.map(([l, r]) => [l.slice(), r.slice()] as [Int16Array, Int16Array]), warp: plan.warp, from: Math.round(span[0] * rate), to: Math.round(end * rate), rate } satisfies StretchJob);
+  if (!stack.get().sound) return stack.set({ work: null });
+  const text = semitones ? "Changing the key" : "Matching the tempo", mine = ++job;
+  stack.set({ work: { text, progress: 0 } });
+  const rate = 44100, frames = (t: number) => Math.round(t * rate);
+  room = [frames(start), frames(end) - frames(start)];
+  // the worker may have put the song down after it was last asked
+  void (held === guest.id ? Promise.resolve() : again(guest)).then(() => {
+    if (mine !== job) return;
+    // a layer that hardly sounds is left as it is
+    const pitched = STEMS.map((s) => guest.levels.on[s].some((x) => x));
+    worker!.postMessage({ type: "lay", job: mine, how: { warp: plan.warp, semitones, pitched, rate }, from: frames(start), start: frames(begin), to: frames(end), after } satisfies ToStretch);
+    if (after?.drop) held = null;
+    if (after) after = { ...after, keep: null };
+  }, (e) => {
+    if (mine !== job) return;
+    stack.set({ work: null });
+    controls.notice(wordy(e));
+  });
 }
+async function again(guest: Guest) {
+  const { pcm, fetched } = await fetchGuest(guest.id, (opening ??= new AbortController()).signal, () => {});
+  if (stack.get().guest?.id === guest.id) hand(guest.id, pcm, fetched, guest.analysis.relief);
+}
+/** Call back with the share that is ready each time more of it is, until the next job or `null`. */
+export const whenReady = (f: typeof onReady) => void (onReady = f);
 
 function startWorker() {
   const w = new Worker(new URL("../work/stretch.worker.ts", import.meta.url), { type: "module" });
   w.onmessage = (e: MessageEvent<StretchNews>) => {
     const m = e.data;
+    if (m.type === "kept") {
+      const { id } = m, relief = arriving;
+      return void getSong(id).then((s) => s && relief && updateSong(id, { audio: true, analysis: { ...s.analysis, relief } })).then(() => deck.set((d) => ({ crate: d.crate + 1 }))).catch(() => {});
+    }
     if (m.job !== job) return;
     if (m.type === "part") {
       controls.guestAudio(m.at, m.pcm, room);
-      stack.set({ work: { text: "Matching the tempo", progress: m.done } });
+      stack.set((d) => ({ work: { text: d.work?.text ?? "", progress: m.done } }));
+      onReady?.(m.done);
     } else {
       stack.set({ work: null });
-      if (m.type === "failed") controls.notice(`The second song could not be stretched. ${m.message}`);
+      if (m.type === "failed") controls.notice(`The second song could not be worked out. ${m.message}`);
     }
   };
   return w;
@@ -158,7 +225,7 @@ function landmarks(b: Analysis, plan: MixPlan): Analysis {
 }
 
 /** Read the guest's ground at the moments of the first song's clock. */
-function moved(r: Relief, plan: MixPlan, total: number): Relief {
+function moved(r: Relief, plan: MixPlan, total: number, [start, end]: [number, number]): Relief {
   const columns = Math.ceil(total * r.rate), out: Relief = {
     rate: r.rate, columns, bands: r.bands,
     level: Object.fromEntries(STEMS.map((s) => [s, new Float32Array(columns)])) as Relief["level"],
@@ -166,7 +233,7 @@ function moved(r: Relief, plan: MixPlan, total: number): Relief {
   };
   for (let x = 0; x < columns; x++) {
     const from = Math.round(timeInB(plan.warp, x / r.rate) * r.rate);
-    if (from < 0 || from >= r.columns) continue;
+    if (from < 0 || from >= r.columns || x / r.rate < start || x / r.rate > end) continue;
     for (const s of STEMS) {
       out.level[s][x] = r.level[s][from];
       out.bandLevel[s].set(r.bandLevel[s].subarray(from * r.bands, (from + 1) * r.bands), x * r.bands);
@@ -177,7 +244,9 @@ function moved(r: Relief, plan: MixPlan, total: number): Relief {
 
 export function takeOff() {
   job++;
-  pcm = null;
+  onReady = null;
+  held = null;
+  worker?.postMessage({ type: "forget" } satisfies ToStretch);
   if (stack.get().guest) {
     controls.clearGuest();
     controls.extend(deck.get().song?.duration ?? 0);
@@ -216,7 +285,7 @@ deck.subscribe(() => {
   const { guest } = stack.get();
   if (!guest) return;
   if (song?.id !== was.id || !analysis || !levels) return takeOff();
-  const plans = places(analysis, levels, guest);
+  const plans = places(analysis, levels, guest).map((p) => inKey(p, analysis, guest.analysis, stack.get().semitones));
   stack.set({ plans });
   place(0);
 });

@@ -20,6 +20,8 @@ export type ToDeck =
    * in when the music reaches its frame. From there on it is ordinary playing.
    */
   | { type: "split"; from: number; to: number; brake: number; enter: { slot: number; at: number; value: number }[]; thud: number }
+  /** let these levels change by themselves when the music reaches their frames; a seek or a new level for the slot settles it at once */
+  | { type: "due"; enter: { slot: number; at: number; value: number }[] }
   | { type: "master"; value: number }
   | { type: "touch"; on: boolean }
   | { type: "turn"; rate: number }

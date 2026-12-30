@@ -1,59 +1,50 @@
 /// <reference lib="webworker" />
-/** Renders the second song at the first song's tempo, layer by layer, ahead of time. Pitch stays where it was. */
-import { fromPcm, toPcm } from "../audio/protocol.ts";
-import { makeStretcher, STRETCH_CHANNELS } from "../audio/stretcher.ts";
-import { timeInB, type WarpPoint } from "../mix/align.ts";
+/** Renders the second song on the first song's clock, layer by layer, ahead of time: its tempo, and its key if that was asked for. */
+import { HEADROOM, toPcm } from "../audio/protocol.ts";
 import { STEMS } from "../engine/types.ts";
+import { lay, type Lay, type Layers } from "../mix/render.ts";
+import { saveAudio } from "../state/library.ts";
 
-export interface StretchJob {
-  job: number;
-  /** STEMS order, left and right, as the deck stores them */
-  pcm: [Int16Array, Int16Array][];
-  warp: WarpPoint[];
-  /** stretch of the first song's clock to fill, in frames */
-  from: number;
-  to: number;
-  rate: number;
-}
+export type ToStretch =
+  /** The song to work on. It moves over here, so there is only one of it. */
+  | { type: "song"; pcm: Layers }
+  | {
+      type: "lay"; job: number; how: Lay;
+      /** stretch of the first song's clock to fill, in frames, and where to begin */
+      from: number; start: number; to: number;
+      /** put the song down afterwards, for devices with little memory; first keep it on this device under this name */
+      after?: { drop: boolean; keep: string | null };
+    }
+  | { type: "forget" };
 export type StretchNews =
-  | { type: "part"; job: number; at: number; pcm: [Int16Array, Int16Array][]; done: number }
+  | { type: "part"; job: number; at: number; pcm: Layers; done: number }
   | { type: "done"; job: number }
+  /** the song is on this device now */
+  | { type: "kept"; id: string }
   | { type: "failed"; job: number; message: string };
 
 declare const self: DedicatedWorkerGlobalScope;
 const say = (m: StretchNews, transfer: Transferable[] = []) => self.postMessage(m, transfer);
-const BLOCK = 128, PART = 44100 * 4;
-let current = 0;
+let current = 0, song: Layers | null = null;
 
-self.onmessage = async (e: MessageEvent<StretchJob>) => {
-  const { job, pcm, warp, from, to, rate } = e.data;
+self.onmessage = async ({ data: m }: MessageEvent<ToStretch>) => {
+  if (m.type === "song") return void (song = m.pcm);
+  if (m.type === "forget") return void ([song, current] = [null, 0]);
+  const { job, how, from, start, to, after } = m, pcm = song;
   current = job;
+  if (!pcm) return;
   try {
-    const src = pcm.flat().map(fromPcm), n = src[0].length, stretcher = makeStretcher(rate);
-    stretcher.source = (at, frames, into) => {
-      into.forEach((x, c) => {
-        for (let i = 0; i < frames; i++) x[i] = src[c][at + i] ?? 0;
-      });
-    };
-    const inB = (frame: number) => timeInB(warp, frame / rate) * rate;
-    stretcher.seek(inB(from));
-    stretcher.prepare();
-    for (let at = from; at < to; at += PART) {
-      if (job !== current) return;
-      const len = Math.min(PART, to - at), padded = Math.ceil(len / BLOCK) * BLOCK;
-      const out = Array.from({ length: STRETCH_CHANNELS }, () => new Float32Array(padded)), view = Array.from({ length: STRETCH_CHANNELS }, () => new Float32Array(BLOCK));
-      for (let i = 0; i < padded; i += BLOCK) {
-        // the speed that makes this block end exactly where the map says it should
-        const ratio = Math.max(0.5, Math.min(2, (inB(at + i + BLOCK) - stretcher.position) / BLOCK));
-        stretcher.process(view, BLOCK, ratio);
-        view.forEach((v, c) => out[c].set(v, i));
-      }
-      const part = STEMS.map((_, k): [Int16Array, Int16Array] => [toPcm(out[2 * k].subarray(0, len)), toPcm(out[2 * k + 1].subarray(0, len))]);
-      say({ type: "part", job, at, pcm: part, done: Math.min(1, (at + len - from) / (to - from)) }, part.flatMap(([l, r]) => [l.buffer, r.buffer]));
+    let done = 0;
+    for (const { at, out } of lay(pcm, how, from, start, to, HEADROOM / 32767)) {
+      const part = STEMS.map((_, k): Layers[number] => [toPcm(out[2 * k]), toPcm(out[2 * k + 1])]);
+      done += out[0].length;
+      say({ type: "part", job, at, pcm: part, done: Math.min(1, done / (to - from)) }, part.flatMap(([l, r]) => [l.buffer, r.buffer]));
       await new Promise((r) => setTimeout(r)); // let a newer job through
-      if (n === 0) break;
+      if (job !== current) return;
     }
-    if (job === current) say({ type: "done", job });
+    say({ type: "done", job });
+    if (after?.keep && (await saveAudio(after.keep, (k) => Promise.resolve(pcm[k])))) say({ type: "kept", id: after.keep });
+    if (after?.drop && job === current) song = null;
   } catch (x) {
     say({ type: "failed", job, message: (x as Error).message });
   }

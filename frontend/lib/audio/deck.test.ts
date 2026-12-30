@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ToDeck } from "./protocol.ts";
+import { GUEST, type FromDeck, type ToDeck } from "./protocol.ts";
 
 const RATE = 44100, N = RATE * 12;
 type Processor = { port: { onmessage: (e: { data: ToDeck }) => void }; process: (i: never[], o: Float32Array[][]) => boolean };
+const said: FromDeck[] = [];
 let Made!: new () => Processor;
-Object.assign(globalThis, { sampleRate: RATE, AudioWorkletProcessor: class { port = { onmessage: null, postMessage() {} }; }, registerProcessor: (_: string, c: typeof Made) => (Made = c) });
+Object.assign(globalThis, { sampleRate: RATE, AudioWorkletProcessor: class { port = { onmessage: null, postMessage: (m: FromDeck) => void said.push(m) }; }, registerProcessor: (_: string, c: typeof Made) => (Made = c) });
 await import("./deck.worklet.ts");
 
 /** Four layers, each a tone of its own, on a deck that stands still. */
@@ -75,4 +76,34 @@ test("pause during the wind-down stops it", () => {
   d.play(0.1);
   d.tell({ type: "play", on: false });
   assert.ok(at(d.play(1), 0.4, 0.9).every((v) => Math.abs(v) < 1e-4));
+});
+test("levels change by themselves when the music reaches them", () => {
+  const d = deck();
+  d.tell({ type: "seek", frame: 2 * RATE });
+  d.tell({ type: "play", on: true });
+  d.tell({ type: "due", enter: [{ slot: 0, at: 3 * RATE, value: 0 }, { slot: 1, at: 4 * RATE, value: 0 }] });
+  const x = d.play(3), full = tone(at(x, 0.2, 0.9), 0);
+  assert.ok(full > 0.1);
+  assert.ok(tone(at(x, 1.1, 1.9), 0) < full * 0.02);
+  assert.ok(Math.abs(tone(at(x, 1.1, 1.9), 1) - full) < full * 0.02, "the other one is not due yet");
+  assert.ok(tone(at(x, 2.1, 2.9), 1) < full * 0.02);
+  // the change itself: the last peak of the tone in full, then nothing within a few thousandths of a second
+  assert.ok(Math.abs(tone(at(x, 0.95, 0.99), 0) - full) < full * 0.05);
+  assert.ok(tone(at(x, 1.03, 1.07), 0) < full * 0.05);
+});
+test("a jump settles the levels that were due", () => {
+  const d = deck();
+  d.tell({ type: "seek", frame: 2 * RATE });
+  d.tell({ type: "play", on: true });
+  d.tell({ type: "due", enter: [{ slot: 0, at: 8 * RATE, value: 0 }] });
+  d.play(0.5);
+  d.tell({ type: "seek", frame: 4 * RATE });
+  assert.ok(tone(at(d.play(1), 0.2, 0.9), 0) < 0.003);
+});
+test("a second song that begins later is read back in its place", () => {
+  const d = deck(), x = Int16Array.from({ length: 1000 }, (_, i) => i + 1);
+  d.tell({ type: "audio", slot: GUEST, at: 5000, left: x, right: x.slice(), room: [5000, 1000] });
+  d.tell({ type: "read", id: 7, slot: GUEST, from: 4900, to: 5100 });
+  const got = said.findLast((m) => m.type === "audio")!;
+  assert.deepEqual([got.id, got.left.length, got.left[99], got.left[100], got.left[199]], [7, 200, 0, 1, 100]);
 });

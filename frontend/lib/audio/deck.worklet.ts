@@ -41,7 +41,7 @@ class Deck extends AudioWorkletProcessor {
   private fadeIn = 0;
   /** a split under way: the platter is stopping */
   private brake: { left: number; total: number; to: number; thud: number } | null = null;
-  /** layers waiting for the music to reach them */
+  /** levels waiting for the music to reach them */
   private due: { slot: number; at: number; value: number }[] = [];
   private thud = { left: 0, level: 0, phase: 0 };
   private sq = new Float64Array(SLOTS * 2);
@@ -124,6 +124,9 @@ class Deck extends AudioWorkletProcessor {
         this.goal[m.slot] = m.value;
         this.glide[m.slot] = 1 / Math.max(1, ((m.ms ?? 8) / 1000) * sampleRate * 0.35);
         break;
+      case "due":
+        this.due = m.enter;
+        break;
       case "master":
         this.masterGoal = m.value;
         break;
@@ -135,7 +138,11 @@ class Deck extends AudioWorkletProcessor {
         this.hand = m.rate;
         break;
       case "read": {
-        const cut = (x: Int16Array | null) => (x ? x.slice(m.from, m.to) : new Int16Array(m.to - m.from));
+        const base = this.base[m.slot], cut = (x: Int16Array | null) => {
+          const out = new Int16Array(m.to - m.from), first = Math.max(m.from, base);
+          if (x && m.to > first) out.set(x.subarray(first - base, m.to - base), first - m.from);
+          return out;
+        };
         const left = cut(this.left[m.slot]), right = cut(this.right[m.slot]);
         this.port.postMessage({ type: "audio", id: m.id, left, right } satisfies FromDeck, [left.buffer, right.buffer]);
         break;

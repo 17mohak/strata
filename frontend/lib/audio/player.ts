@@ -101,6 +101,10 @@ export class Player {
     const f = (t: number) => Math.round(t * SAMPLE_RATE);
     this.send({ type: "split", from: f(from), to: f(to), brake: f(brake), enter: enter.map((e) => ({ ...e, at: f(e.at) })), thud });
   }
+  /** Levels that change at a moment of the music, to within 3 ms. Seconds. */
+  due(enter: { slot: number; at: number; value: number }[]) {
+    this.send({ type: "due", enter: enter.map((e) => ({ ...e, at: Math.round(e.at * SAMPLE_RATE) })) });
+  }
   /** seconds between a command and its sound */
   get lag() {
     return this.ctx.outputLatency || this.ctx.baseLatency || 0;

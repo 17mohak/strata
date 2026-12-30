@@ -3,6 +3,7 @@
  *  - bundles the audio worklet (worklets load by URL, outside the app bundle)
  *  - copies the onnxruntime WASM next to it, so nothing is fetched from a CDN
  *  - copies model files from the engine's work folder if they are there
+ *  - puts the demo songs' analyses without their pictures into one small file, for choosing a pair to mash
  */
 import { build, context } from "esbuild";
 import fs from "node:fs";
@@ -29,6 +30,12 @@ for (const f of fs.readdirSync(dist).filter((f) => /^ort-wasm-simd-threaded\.(as
 }
 
 fs.writeFileSync(at("public/ort/hello.mjs"), "postMessage(1);\n"); // see helpers() in lib/work/models.ts
+
+const demos = JSON.parse(fs.readFileSync(at("public/demos/demos.json"), "utf8")), none = { drums: "", bass: "", other: "", vocals: "" };
+fs.writeFileSync(at("public/demos/light.json"), JSON.stringify(Object.fromEntries(demos.map(({ id }) => {
+  const { analysis, levels } = JSON.parse(fs.readFileSync(at("public/demos", id, "analysis.json"), "utf8"));
+  return [id, { analysis: { ...analysis, relief: { rate: 1, columns: 0, bands: 1, level: none, bandLevel: none } }, levels }];
+}))));
 
 const models = path.join(root, "../engine/work/models");
 fs.mkdirSync(at("public/models"), { recursive: true });
