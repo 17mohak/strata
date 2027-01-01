@@ -25,6 +25,15 @@ export function scaledTempo(bpm: number, times: number): number | null {
   return out >= MIN_BPM && out <= MAX_BPM ? out : null;
 }
 
+/**
+ * Where half the tempo is hung. Every other bar line goes, and those that the song's parts begin on should stay: so of the bar line nearest to
+ * `time` and the one after it, the one that keeps more sections and drops where they are heard.
+ */
+export function halfAnchor({ grid, sections, events }: Analysis, time: number): number {
+  const near = nearestBar(grid, time), starts = [...sections.slice(1), ...events.filter((e) => e.kind === "drop")], stay = starts.filter((x) => (x.bar - near) % 2 === 0).length;
+  return barTime(grid, stay * 2 < starts.length ? near + 1 : near);
+}
+
 export function constantGrid(bpm: number, anchor: number, beatsPerBar: number, duration: number): Grid {
   const period = 60 / bpm, beats: number[] = [], downbeats: number[] = [];
   const first = Math.ceil((-anchor - 0.02) / period), last = Math.ceil((duration - anchor) / period - 1e-6) - 1; // a beat on the last instant is not a beat

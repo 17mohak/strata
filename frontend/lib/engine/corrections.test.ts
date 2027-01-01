@@ -6,7 +6,7 @@ import { rekordboxXml } from "../export/rekordbox.ts";
 import { resolveEdl } from "../export/resolveEdl.ts";
 import type { ExportSong } from "../export/types.ts";
 import { unpackAnalysis } from "../state/unpack.ts";
-import { constantGrid, correct, levelsFor, scaledTempo } from "./corrections.ts";
+import { constantGrid, correct, halfAnchor, levelsFor, scaledTempo } from "./corrections.ts";
 import { barTime, nearestBar } from "./metre.ts";
 import { findEvents } from "./events.ts";
 import { STEMS, type Analysis, type Relief, type Stem } from "./types.ts";
@@ -106,4 +106,13 @@ test("a section put right is still what makes a drop, also on a corrected grid",
   const grid = { bpm: 60, anchor: 2, beatsPerBar: 4 }; // the new bars begin between the old ones
   const on = correct(s, { grid, sections: as("drop") }).analysis, drop = on.events.find((e) => e.kind === "drop")!;
   assert.equal(drop.bar, on.sections[3].bar);
+});
+
+test("HALF leaves the sections and drops where they are heard, wherever the playhead stands", () => {
+  const heard = (a: Analysis) => [...a.sections.map((s) => s.start), ...a.events.filter((e) => e.kind === "drop").map((e) => e.time)];
+  for (const { title, ...base } of demos.filter((d) => ["131965", "144631", "114393"].includes(d.id))) for (const bar of [0, 1, 20, 33]) {
+    const g = base.analysis.grid, grid = { bpm: g.bpm / 2, anchor: halfAnchor(base.analysis, barTime(g, bar) + 0.2), beatsPerBar: g.beatsPerBar }, was = heard(base.analysis), now = heard(correct(base, { grid }).analysis);
+    assert.equal(now.length, was.length);
+    now.forEach((t, i) => assert.ok(Math.abs(t - was[i]) < 0.02, `${title}, from bar ${bar + 1}: ${was[i]} moved to ${t}`));
+  }
 });

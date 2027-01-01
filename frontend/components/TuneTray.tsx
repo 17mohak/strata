@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { LABELS, MAX_BPM, MIN_BPM, scaledTempo, type Corrections } from "@/lib/engine/corrections";
+import { halfAnchor, LABELS, MAX_BPM, MIN_BPM, scaledTempo, type Corrections } from "@/lib/engine/corrections";
 import { keyName, camelot } from "@/lib/engine/harmony";
 import { barTime, nearestBar } from "@/lib/engine/metre";
 import type { SectionLabel } from "@/lib/engine/types";
@@ -34,7 +34,7 @@ export function TuneTray() {
   };
   // hang the grid on the downbeat nearest the playhead, so what you are hearing is what stays put
   const here = barTime(g, nearestBar(g, controls.position));
-  const grid = (bpm: number, shift = 0) => set({ grid: { bpm: Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(bpm * 1e4) / 1e4)), anchor: here + shift, beatsPerBar: g.beatsPerBar } });
+  const grid = (bpm: number, anchor = here) => set({ grid: { bpm: Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(bpm * 1e4) / 1e4)), anchor, beatsPerBar: g.beatsPerBar } });
   const half = scaledTempo(g.bpm, 0.5), double = scaledTempo(g.bpm, 2);
   const tap = () => {
     const now = performance.now(), t = taps.current;
@@ -59,12 +59,12 @@ export function TuneTray() {
         <p className="big">{g.bpm.toFixed(2)} <small>BPM{fixed.grid ? ", yours" : g.steady ? "" : ", moving"}</small></p>
         <div className="chips">
           <button type="button" onClick={() => grid(g.bpm - 0.01)}>- .01</button><button type="button" onClick={() => grid(g.bpm + 0.01)}>+ .01</button>
-          <button type="button" disabled={!half} onClick={() => grid(half!)}>HALF</button><button type="button" disabled={!double} onClick={() => grid(double!)}>DOUBLE</button>
+          <button type="button" disabled={!half} onClick={() => grid(half!, halfAnchor(a, controls.position))}>HALF</button><button type="button" disabled={!double} onClick={() => grid(double!)}>DOUBLE</button>
           <button type="button" onClick={tap}>TAP</button>
         </div>
         <div className="chips">
-          <button type="button" onClick={() => grid(g.bpm, -0.002)}>◂ 2 MS</button><button type="button" onClick={() => grid(g.bpm, 0.002)}>2 MS ▸</button>
-          <button type="button" onClick={() => grid(g.bpm, -period)}>◂ BAR LINE</button><button type="button" onClick={() => grid(g.bpm, period)}>BAR LINE ▸</button>
+          <button type="button" onClick={() => grid(g.bpm, here - 0.002)}>◂ 2 MS</button><button type="button" onClick={() => grid(g.bpm, here + 0.002)}>2 MS ▸</button>
+          <button type="button" onClick={() => grid(g.bpm, here - period)}>◂ BAR LINE</button><button type="button" onClick={() => grid(g.bpm, here + period)}>BAR LINE ▸</button>
         </div>
         <p className="fine">Tap at least 8 beats. Moving the bar line by one beat fixes a count that starts on the wrong beat.</p>
       </fieldset>
