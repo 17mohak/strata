@@ -106,6 +106,9 @@ export function dropAt({ on, mix, bars }: BarLevels, grid: Grid, b: number, conf
   };
 }
 
+/** As they come in the song, and a drop before whatever else happens on its bar. */
+export const inOrder = (a: SongEvent, b: SongEvent) => a.time - b.time || Number(b.kind === "drop") - Number(a.kind === "drop");
+
 export function findEvents(levels: BarLevels, sections: Section[], grid: Grid): SongEvent[] {
   const { on, mix, bars } = levels;
   const events: SongEvent[] = [];
@@ -171,5 +174,5 @@ export function findEvents(levels: BarLevels, sections: Section[], grid: Grid): 
       while (b + hold < bars && on[s][b + hold] === on[s][b]) hold++;
       if (hold >= 4) events.push({ kind, time: at(b), bar: b, stems: [s], facts: {}, confidence: 0.7 });
     }
-  return events.sort((a, b) => a.time - b.time || (a.kind === "drop" ? -1 : 1));
+  return events.sort(inOrder);
 }

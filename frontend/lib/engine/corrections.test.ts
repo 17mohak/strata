@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fcp7Xml } from "../export/fcpxml7.ts";
+import { rekordboxXml } from "../export/rekordbox.ts";
+import { resolveEdl } from "../export/resolveEdl.ts";
+import type { ExportSong } from "../export/types.ts";
+import { unpackAnalysis } from "../state/unpack.ts";
 import { constantGrid, correct, levelsFor, scaledTempo } from "./corrections.ts";
 import { barTime, nearestBar } from "./metre.ts";
 import { findEvents } from "./events.ts";
@@ -62,4 +68,42 @@ test("doubling or halving never lands on a tempo that is neither", () => {
   assert.equal(scaledTempo(174, 0.5), 87);
   assert.equal(scaledTempo(133.58, 2), null); // was quietly saved as 240
   assert.equal(scaledTempo(70, 0.5), null);
+});
+
+const demo = (id: string) => unpackAnalysis(JSON.parse(readFileSync(new URL(`../../public/demos/${id}/analysis.json`, import.meta.url), "utf8")));
+const demos = (JSON.parse(readFileSync(new URL("../../public/demos/demos.json", import.meta.url), "utf8")) as { id: string; title: string }[]).map((d) => ({ ...d, ...demo(d.id) }));
+const kept = (a: Analysis) => a.events.filter((e) => e.index !== undefined || e.kind === "breakdown");
+const grids = ({ grid: g }: Analysis) => {
+  const beat = 60 / g.bpm, anchor = barTime(g, 0), { beatsPerBar } = g;
+  return { half: { bpm: g.bpm / 2, anchor, beatsPerBar }, double: { bpm: g.bpm * 2, anchor, beatsPerBar }, "a hundredth more": { bpm: g.bpm + 0.01, anchor, beatsPerBar }, "a beat later": { bpm: g.bpm, anchor: anchor + beat, beatsPerBar }, "two beats later": { bpm: g.bpm, anchor: anchor + 2 * beat, beatsPerBar }, tapped: { bpm: 111.1, anchor: anchor + 0.3, beatsPerBar } };
+};
+
+test("a corrected grid keeps every drop, vocal entry and breakdown, each on the bar nearest to it", () => {
+  for (const { title, ...base } of demos) for (const [name, grid] of Object.entries(grids(base.analysis))) {
+    const now = correct(base, { grid }).analysis, was = kept(base.analysis), bar = (60 / grid.bpm) * grid.beatsPerBar;
+    assert.deepEqual(kept(now).map((e) => [e.kind, e.index]), was.map((e) => [e.kind, e.index]), `${title}, ${name}`);
+    kept(now).forEach((e, i) => {
+      assert.ok(Math.abs(e.time - was[i].time) <= bar / 2 + 1e-6, `${title}, ${name}: ${e.kind} moved from ${was[i].time} to ${e.time}`);
+      assert.ok(Math.abs(e.time - barTime(now.grid, e.bar)) < 1e-9);
+    });
+  }
+});
+
+test("the only drop of Running Free is in every export at half tempo", () => {
+  const { analysis, ...rest } = demo("131965"), half = correct({ analysis, ...rest }, { grid: grids(analysis).half }).analysis;
+  const drop = half.events.find((e) => e.kind === "drop")!, song: ExportSong = { title: "Running Free", artist: "", fileName: "a.wav", sampleRate: 44100, analysis: half };
+  assert.deepEqual([drop.bar + 1, Math.round(drop.time * 10) / 10], [14, 36.7]);
+  for (const file of [rekordboxXml([song]), fcp7Xml(song, { fps: 25 }), resolveEdl(song, { fps: 25 })]) assert.match(file, /DROP 1[^<\n]*BAR 14/);
+});
+
+test("silences are counted in the new bars, and only whole ones", () => {
+  const facts = (bpm: number) => correct(song(), { grid: { bpm, anchor: 0, beatsPerBar: 4 } }).analysis.events.find((e) => e.kind === "drop")!.facts.lowEndGoneBars;
+  assert.deepEqual([facts(60), facts(120), facts(240), facts(45)], [4, 8, 16, 3]);
+});
+
+test("a section put right is still what makes a drop, also on a corrected grid", () => {
+  const s = song(), { sections } = s.analysis, as = (label: "drop" | "verse") => sections.map((x, i) => ({ time: x.start, label: i === 3 ? label : x.label }));
+  const grid = { bpm: 60, anchor: 2, beatsPerBar: 4 }; // the new bars begin between the old ones
+  const on = correct(s, { grid, sections: as("drop") }).analysis, drop = on.events.find((e) => e.kind === "drop")!;
+  assert.equal(drop.bar, on.sections[3].bar);
 });
