@@ -7,6 +7,7 @@ import type { SectionLabel } from "@/lib/engine/types";
 import { controls, deck } from "@/lib/state/deck";
 import { saveLabels } from "@/lib/state/save";
 import { useStore } from "@/lib/state/store";
+import { SplitFirst } from "./SplitFirst";
 import { useTick } from "./tick";
 
 const KEYS = (["minor", "major"] as const).flatMap((mode) => Array.from({ length: 12 }, (_, tonic) => ({ tonic, mode, code: camelot(tonic, mode), name: keyName(tonic, mode) })))
@@ -25,7 +26,7 @@ export function TuneTray() {
     if (barTime(g, b) > controls.position + 0.02) b--;
     if (b !== was.current) setBar((was.current = Math.max(0, b)));
   });
-  if (!a || !base) return <p className="hint">Split a song first. Then its tempo, key, sections and drops can be corrected here.</p>;
+  if (!a || !base) return <SplitFirst>Then its tempo, key, sections and drops can be corrected here.</SplitFirst>;
 
   const g = a.grid, period = 60 / g.bpm;
   const set = (c: Partial<Corrections>) => {

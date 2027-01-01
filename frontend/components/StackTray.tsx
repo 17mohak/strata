@@ -8,6 +8,7 @@ import { DEMOS } from "@/lib/state/demos";
 import { listCrate } from "@/lib/state/library";
 import { bring, listen, place, stack, takeOff, trimGuest } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
+import { SplitFirst } from "./SplitFirst";
 
 const signed = (x: number, d = 1) => `${x > 0 ? "+" : x < 0 ? "-" : ""}${Math.abs(x).toFixed(d)}`;
 const NAMES: Record<Clash["kind"], string> = { vocals: "TWO VOICES", bass: "TWO BASS LINES", key: "KEYS" };
@@ -30,7 +31,7 @@ export function StackTray({ open }: { open: boolean }) {
   useEffect(() => {
     if (open) void listCrate().then(setMine, () => setMine([]));
   }, [open, saved, arrived]);
-  if (!a || !song || !split || song.source === "link") return <p className="hint">Split a song first. Then a second one can be laid over it here.</p>;
+  if (!a || !song || !split || song.source === "link") return <SplitFirst>Then a second one can be laid over it here.</SplitFirst>;
 
   if (!s.guest)
     return (

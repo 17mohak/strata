@@ -270,7 +270,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .keycard { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 330), 1fr)); gap: calc(var(--u) * 7) calc(var(--u) * 26); }
 .keycard div { display: flex; gap: 1em; } .keycard dt { min-width: 6.5em; color: var(--amber); font-weight: 700; white-space: pre; }
 
-.hint { opacity: 0.7; }
+.hint { display: grid; justify-items: start; gap: calc(var(--u) * 14); } .hint p, p.hint { opacity: 0.7; }
 .exports { display: grid; grid-template-columns: 1.15fr 1fr 1fr 0.9fr; gap: calc(var(--u) * 12); height: calc(100% - var(--u) * 46); }
 .exports fieldset { min-width: 0; border: 0; padding: calc(var(--u) * 13) calc(var(--u) * 15); display: flex; flex-direction: column; gap: calc(var(--u) * 9); border-radius: calc(var(--u) * 6); background: linear-gradient(#2c2d31, #1f2023); box-shadow: inset 0 1px 0 #ffffff24, 0 1px 3px #000; }
 .exports legend { float: left; font: 800 calc(var(--u) * 11) var(--label); font-stretch: 125%; letter-spacing: 0.08em; color: var(--amber); }
@@ -278,10 +278,10 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .exports label { display: grid; gap: 0.35em; } .exports .pair { grid-template-columns: 1fr auto; align-items: center; }
 .exports input, .exports select { font: inherit; color: var(--amber); background: #0b0704; border: 0; border-radius: 4px; padding: 0.45em 0.6em; box-shadow: inset 0 2px 4px #000, 0 1px 0 #ffffff24; min-width: 0; user-select: text; -webkit-user-select: text; }
 .exports input::placeholder { color: #ff8a1f66; }
-.exports .go { margin-top: auto; padding: calc(var(--u) * 10); border-radius: calc(var(--u) * 6); font: 800 calc(var(--u) * 11) var(--label); font-stretch: 125%; letter-spacing: 0.06em; color: #160b02; background: linear-gradient(#ffb061, #ff8a1f 49%, #ee7708 50%, #ff8a1f); box-shadow: inset 0 1px 0 #ffffff99, 0 0 0 1px #000, 0 calc(var(--u) * 3) 0 #3a1c02; }
-.exports .go + .go { margin-top: 0; }
-.exports .go:active:not(:disabled) { transform: translateY(calc(var(--u) * 2)); box-shadow: inset 0 2px 5px #0008, 0 0 0 1px #000, 0 1px 0 #3a1c02; }
-.exports .go:disabled { filter: grayscale(0.8) brightness(0.6); }
+.exports .go, .hint .go { margin-top: auto; padding: calc(var(--u) * 10); border-radius: calc(var(--u) * 6); font: 800 calc(var(--u) * 11) var(--label); font-stretch: 125%; letter-spacing: 0.06em; color: #160b02; background: linear-gradient(#ffb061, #ff8a1f 49%, #ee7708 50%, #ff8a1f); box-shadow: inset 0 1px 0 #ffffff99, 0 0 0 1px #000, 0 calc(var(--u) * 3) 0 #3a1c02; }
+.exports .go + .go { margin-top: 0; } .hint .go { min-width: calc(var(--u) * 180); }
+.exports .go:active:not(:disabled), .hint .go:active:not(:disabled) { transform: translateY(calc(var(--u) * 2)); box-shadow: inset 0 2px 5px #0008, 0 0 0 1px #000, 0 1px 0 #3a1c02; }
+.exports .go:disabled, .hint .go:disabled { filter: grayscale(0.8) brightness(0.6); }
 .exports .two { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 8); }
 .chips { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
 .chips button { padding: 0.5em 0.8em; border-radius: 4px; background: #131416; box-shadow: inset 0 2px 3px #000, 0 1px 0 #ffffff1f; opacity: 0.55; }
@@ -394,7 +394,7 @@ h2, .toggle, .slide, .banks button, .flatkey, .tray nav button {
 .leaf .exports { height: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .leaf .exports fieldset { gap: 13px; } .leaf .exports legend { font-size: 13px; } .leaf .desk { display: none; } .leaf .share { order: -1; }
 .leaf .exports input, .leaf .exports select { font-size: 16px; padding: 0.6em 0.7em; } /* an iPhone zooms the page into anything smaller */
-.leaf .exports .go { padding: 14px 8px; font-size: 13px; } .leaf .chips { gap: 9px; } .leaf .chips button { padding: 0.75em 0.95em; } .leaf .clashes button { padding: 0.8em; }
+.leaf .exports .go, .leaf .hint .go { padding: 14px 8px; font-size: 13px; } .leaf .chips { gap: 9px; } .leaf .chips button { padding: 0.75em 0.95em; } .leaf .clashes button { padding: 0.8em; }
 .leaf .match { grid-template: auto auto / minmax(0, 1fr); height: auto; } .leaf .modes button { padding: 14px; font-size: 12px; }
 .leaf .answers, .leaf .answers .crate, .leaf .stackpick, .leaf .stackpick .crate { height: auto; } .leaf .map { height: 340px; }
 .exports .code { font-size: 24px !important; font-weight: 700; letter-spacing: 0.28em; text-align: center; width: 100%; }

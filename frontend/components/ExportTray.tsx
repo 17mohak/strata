@@ -7,6 +7,7 @@ import { controls, deck } from "@/lib/state/deck";
 import { savePremiere, saveRekordbox, saveResolve, saveSplitVideo, saveStems, shareLink } from "@/lib/state/save";
 import { useStore } from "@/lib/state/store";
 import { clock } from "@/lib/text";
+import { SplitFirst } from "./SplitFirst";
 
 const RATES: Fps[] = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
 
@@ -20,7 +21,7 @@ export function ExportTray() {
   const [start, setStart] = useState("01:00:00:00");
   const [busy, setBusy] = useState<string | null>(null);
 
-  if (!ready) return <p className="hint">Exports appear once a song is split.</p>;
+  if (!ready) return <SplitFirst>Then it can be saved and shared from here.</SplitFirst>;
   const run = (name: string, f: () => unknown) => async () => {
     controls.sound("press");
     setBusy(name);

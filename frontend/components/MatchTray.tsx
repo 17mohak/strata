@@ -8,6 +8,7 @@ import { parseLibrary, placeOnMap, project, soundsLike, whatMixes, type Library,
 import { bring } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
 import { mono } from "./Jog";
+import { SplitFirst } from "./SplitFirst";
 
 let library: Promise<Library> | null = null;
 const fetchLibrary = () =>
@@ -72,7 +73,7 @@ export function MatchTray({ open }: { open: boolean }) {
   const found: Match[] = useMemo(() => (!mine ? [] : mode === "mixes" ? whatMixes(mine, all) : mode === "sounds" ? soundsLike(mine, all, layers) : []), [mine, all, mode, layers]);
   const [pick, setPick] = useState<Tune | null>(null);
 
-  if (!song || !analysis || !split || song.source === "link") return <p className="hint">Split a song first. Its layers are what gets matched.</p>;
+  if (!song || !analysis || !split || song.source === "link") return <SplitFirst>Its layers are what gets matched.</SplitFirst>;
   return (
     <div className="match">
       <div className="ask">
