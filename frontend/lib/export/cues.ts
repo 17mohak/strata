@@ -1,4 +1,5 @@
 import type { Analysis } from "../engine/types.ts";
+import { sectionName } from "../text.ts";
 import { barTime } from "./grid.ts";
 
 export type CueKind = "drop" | "vocal" | "section";
@@ -24,22 +25,17 @@ export function eventCues({ events }: Analysis): Cue[] {
 }
 
 /**
- * One cue per section. A drop section takes the number of the drop event inside it, so a hot cue and a
- * memory cue on the same bar can never carry different numbers. Other labels are numbered when they repeat.
+ * One cue per section, numbered when its name repeats. DROP is kept for the drops themselves, so a hot cue and a
+ * memory cue on the same bar can never carry different numbers.
  * The time is that of the bar, not `section.start`: the engine starts the first section at 0, before bar 1 begins.
  */
-export function sectionCues({ grid, sections, events }: Analysis): Cue[] {
-  const drops = events.filter((e) => e.kind === "drop");
+export function sectionCues({ grid, sections }: Analysis): Cue[] {
   const seen = new Map<string, number>();
-  return sections.map((s, i) => {
-    const nextBar = sections[i + 1]?.bar ?? Infinity;
+  return sections.map((s) => {
     const count = (seen.get(s.label) ?? 0) + 1;
     seen.set(s.label, count);
     const repeats = sections.filter((o) => o.label === s.label).length > 1;
-    const number = s.label === "drop" && drops.length > 0
-      ? drops.find((e) => e.bar >= s.bar && e.bar < nextBar)?.index
-      : repeats ? count : undefined;
-    const head = s.label.toUpperCase() + (number === undefined ? "" : ` ${number}`);
+    const head = sectionName(s.label).toUpperCase() + (repeats ? ` ${count}` : "");
     return { kind: "section", head, bar: s.bar, time: barTime(grid, s.bar) };
   });
 }

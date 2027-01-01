@@ -55,7 +55,7 @@ test("the clip is linked stereo and lies inside the file", () => {
 
 test("cues on one frame become one marker", () => {
   const names = find(parseXml(fcp7Xml(makeSong(), { fps: 25 })), "marker").map((m) => child(m, "name").text);
-  assert.deepEqual(names.slice(0, 4), ["INTRO · BAR 1", "VOCAL 1 · VERSE 1 · BAR 9", "BUILD 1 · BAR 25", "DROP 1 · BAR 33"]);
+  assert.deepEqual(names.slice(0, 4), ["INTRO · BAR 1", "VOCAL 1 · VERSE 1 · BAR 9", "BUILD 1 · BAR 25", "DROP 1 · MAIN 1 · BAR 33"]);
   assert.equal(new Set(names).size, names.length);
 });
 
@@ -70,7 +70,7 @@ test("Resolve EDL has the header, event and comment lines of the published sampl
     "",
   ]);
   // Bar 33 at 128 BPM is 60 s in.
-  const drop = lines.indexOf(" |C:ResolveColorCyan |M:DROP 1 - BAR 33 |D:1");
+  const drop = lines.indexOf(" |C:ResolveColorCyan |M:DROP 1 - MAIN 1 - BAR 33 |D:1");
   assert.match(lines[drop - 1], /^004 .* 01:01:00:00 01:01:00:01 01:01:00:00 01:01:00:01$/);
 });
 

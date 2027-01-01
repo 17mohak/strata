@@ -8,7 +8,7 @@ import { barTime, nearestBar } from "../engine/metre.ts";
 import { STEMS, type Relief, type Stem } from "../engine/types.ts";
 import { audible, controls, deck, taper, type DeckState } from "../state/deck.ts";
 import { stack } from "../state/stack.ts";
-import { clock } from "../text.ts";
+import { clock, sectionName } from "../text.ts";
 import { AMBER, LAMP, LAYERS, RED, TEAL } from "./palette.ts";
 
 const DIM = "#7d958f", STRIP = 40, RULER = 26, FOOT = 20, HEAD = 0.36, NAMES: Record<Stem, string> = { vocals: "VOCALS", other: "OTHER", bass: "BASS", drums: "DRUMS" };
@@ -98,7 +98,7 @@ export class Closeup {
           g.fillStyle = big ? "rgba(255,138,31,.6)" : "rgba(255,255,255,.3)";
           g.fillRect(Math.round(x0), STRIP, 1, low - STRIP);
         }
-        const name = sec.label.toUpperCase() + (sec.confidence < 0.4 ? "?" : "");
+        const name = sectionName(sec.label).toUpperCase() + (sec.confidence < 0.4 ? "?" : "");
         if (x1 - Math.max(0, x0) > name.length * 8 + 14) write(name, Math.max(8, x0 + 6), STRIP + 12, big ? AMBER : "#cfe6df", 10.5);
       }
       for (const e of a.events) if (e.kind === "drop") this.flag(g, x(e.time), TOP, `DROP ${e.index}`, low, w, write);

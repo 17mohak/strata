@@ -7,6 +7,7 @@ import type { SectionLabel } from "@/lib/engine/types";
 import { controls, deck } from "@/lib/state/deck";
 import { saveLabels } from "@/lib/state/save";
 import { useStore } from "@/lib/state/store";
+import { sectionName } from "@/lib/text";
 import { SplitFirst } from "./SplitFirst";
 import { useTick } from "./tick";
 
@@ -82,7 +83,7 @@ export function TuneTray() {
       <fieldset>
         <legend>SECTION AT BAR {bar + 1}</legend>
         <div className="chips" role="radiogroup" aria-label="Section name">
-          {LABELS.map((l) => <button key={l} type="button" role="radio" aria-checked={a.sections[at]?.label === l} onClick={() => relabel(l)}>{l.toUpperCase()}</button>)}
+          {LABELS.map((l) => <button key={l} type="button" role="radio" aria-checked={a.sections[at]?.label === l} onClick={() => relabel(l)}>{sectionName(l).toUpperCase()}</button>)}
         </div>
         <div className="chips">
           <button type="button" disabled={a.sections.some((s) => s.bar === bar)} onClick={() => set({ sections: [...list, { time: barTime(g, bar), label: a.sections[at].label }].sort((x, y) => x.time - y.time) })}>START ONE HERE</button>

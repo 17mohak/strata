@@ -40,7 +40,7 @@ not been tried.**
   first, and this is what Yes does. Warn before a second export. A [bug report][rb-known] on 7.3.0 describes another
   behaviour, where a playlist import leaves such tracks alone.
 - **Ten memory cues.** Tested: rekordbox stores more, but the deck shows the first nine and the last. `memoryCues` picks
-  ten: drops, breakdowns, builds, vocal entries without a hot cue, then the rest. Sections that share a bar with a hot
+  ten: drops and main parts, breakdowns, builds, vocal entries without a hot cue, then the rest. Sections that share a bar with a hot
   cue are the first to go.
 - **Two decimals.** Tested: `Bpm` 83.4567 came back as 83.46. So tempos are written in hundredths, and a steady grid
   that falls between two of them starts again with a new `TEMPO` before the error passes 3 ms.
@@ -71,7 +71,7 @@ not been tried.**
 
 - Frame rate, start timecode and the drop frame setting must equal those of the timeline. Markers land off otherwise.
 - The import menu item is confirmed by users of the format ([one guide][dr-import]), not by a manual page found here.
-- The file is plain ASCII, so markers read `DROP 1 - BAR 33`. The text encoding Resolve expects is not documented.
+- The file is plain ASCII, so markers read `DROP 1 - MAIN 1 - BAR 33`. The text encoding Resolve expects is not documented.
 - UNVERIFIED: `FCM: DROP FRAME` with a 59.94 timeline.
 - Resolve also imports Final Cut Pro 7 XML through File > Import Timeline ([18.6 manual][dr-timeline]). That page says
   nothing about markers, so the EDL is the route used here.

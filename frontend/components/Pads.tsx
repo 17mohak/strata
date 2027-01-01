@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { controls, deck, moments } from "@/lib/state/deck";
 import { callIn, FURTHEST, nudge, reachable, rekey, stack, trimGuest } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
-import { dryLine, padLabel } from "@/lib/text";
+import { dryLine, padLabel, sectionName } from "@/lib/text";
 import { Key } from "./Key";
 import { useTick } from "./tick";
 
@@ -35,7 +35,7 @@ function useBack(bank: string): Pad[] | null {
       const at = moments(marks ?? a);
       return moments(a).map((e, i) => part(padLabel(e)[0], e.bar, padLabel(e)[0].toLowerCase(), at[i]?.time, e.kind === "drop"));
     }
-    if (bank === "sections") return a.sections.map((x, i) => part(x.label.toUpperCase(), x.bar, x.label, on(i), x.label === "drop" || x.label === "chorus"));
+    if (bank === "sections") return a.sections.map((x, i) => part(sectionName(x.label).toUpperCase(), x.bar, sectionName(x.label), on(i), x.label === "drop" || x.label === "chorus"));
     const move = (top: string, sub: string, title: string, beats: number): Pad => ({ top, sub, title: steady ? title : "The first song's tempo moves, so only whole parts can be moved", off: !steady || !sound, act: () => nudge(beats) });
     const bar = deck.get().analysis?.grid.beatsPerBar ?? 4, name = guest!.title;
     return [
@@ -65,8 +65,8 @@ export function Pads() {
       });
     if (bank === "sections")
       return analysis.sections.map((s) => ({
-        top: s.label.toUpperCase(), sub: `BAR ${s.bar + 1}`, time: s.start, strong: s.label === "drop" || s.label === "chorus",
-        title: `${s.label} from bar ${s.bar + 1}${s.confidence < 0.4 ? ". Low confidence" : ""}`, act: () => controls.seek(s.start),
+        top: sectionName(s.label).toUpperCase(), sub: `BAR ${s.bar + 1}`, time: s.start, strong: s.label === "drop" || s.label === "chorus",
+        title: `${sectionName(s.label)} from bar ${s.bar + 1}${s.confidence < 0.4 ? ". Low confidence" : ""}`, act: () => controls.seek(s.start),
       }));
     return [
       ...LENGTHS.map((n) => ({ top: n < 1 ? "1/2" : String(n), sub: n > 1 ? "BARS" : "BAR", title: `Loop ${n} bar${n === 1 ? "" : "s"} from here`, lit: loop?.bars === n, act: () => controls.loopHere(n) })),

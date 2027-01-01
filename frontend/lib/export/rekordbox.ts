@@ -81,18 +81,19 @@ export function tempoNodes(grid: Grid, tolerance = grid.steady ? 0.003 : 0.005):
   return nodes;
 }
 
-const BY_USE = ["DROP", "BREAKDOWN", "BUILD", "VOCAL"];
+/** Names of cues, most useful first. */
+const BY_USE = [["DROP", "MAIN"], ["BREAKDOWN"], ["BUILD"], ["VOCAL"]];
 
 /**
  * The memory cues that a deck will show, in time order. When there are more than ten candidates, the most useful stay:
- * drops, breakdowns, builds, vocal entries that found no hot cue slot, then other sections from the start. A section
+ * drops and main parts, breakdowns, builds, vocal entries that found no hot cue slot, then other sections from the start. A section
  * on the same bar as a hot cue goes first, because the DJ can already jump there.
  */
 export function memoryCues(analysis: Analysis): Cue[] {
   const events = eventCues(analysis);
   const covered = new Set(events.slice(0, HOT_CUES).map((c) => c.bar));
   const rank = (cue: Cue): number => {
-    const use = BY_USE.indexOf(cue.head.split(" ")[0]);
+    const use = BY_USE.findIndex((names) => names.includes(cue.head.split(" ")[0]));
     return (covered.has(cue.bar) ? 10 : 0) + (use < 0 ? BY_USE.length : use);
   };
   const byTime = (a: Cue, b: Cue): number => a.time - b.time;

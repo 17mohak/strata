@@ -7,6 +7,7 @@ import { controls, deck } from "@/lib/state/deck";
 import { byFit, STRETCHED, type Over } from "@/lib/state/fits";
 import { bring, listen, others, place, stack, takeOff, trimGuest, type Other } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
+import { sectionName } from "@/lib/text";
 import { SplitFirst } from "./SplitFirst";
 
 const signed = (x: number, d = 1) => `${x > 0 ? "+" : x < 0 ? "-" : ""}${Math.abs(x).toFixed(d)}`;
@@ -78,7 +79,7 @@ export function StackTray({ open }: { open: boolean }) {
       </fieldset>
       <fieldset>
         <legend>PLACE {s.at + 1} OF {s.plans.length}</legend>
-        <p className="big">BAR {p.aBar + 1} <small>{home ? `${home.label}${home.bar === p.aBar ? "" : `, ${p.aBar - home.bar} bars in`}` : ""}</small></p>
+        <p className="big">BAR {p.aBar + 1} <small>{home ? `${sectionName(home.label)}${home.bar === p.aBar ? "" : `, ${p.aBar - home.bar} bars in`}` : ""}</small></p>
         <p>{why(p)}</p>
         {!p.downbeatsMeet && <p className="warn">The two songs count bars differently, so only the landing lines up.</p>}
         {mashed ? <p className="fine">MASH picked this place. FLIP turns the deck over to move it.</p> : <div className="two">

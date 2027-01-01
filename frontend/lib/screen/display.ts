@@ -19,7 +19,7 @@ const BANDS = 27, FIVE = 5;
 /** the order in which the sound brings the layers back, as places in LAYERS: drums, bass, other, voice */
 const ORDER = [3, 2, 1, 0];
 const OFF = "#12211e", OFF_TEXT = "#0f1c1a", PRINT = "#1b322d", GLASS = "#050807";
-const NAMES: [SectionLabel, string][] = [["intro", "INTRO"], ["verse", "VERSE"], ["build", "BUILD"], ["drop", "DROP"], ["breakdown", "BREAK"], ["chorus", "CHORUS"], ["bridge", "BRIDGE"], ["inst", "INST"], ["solo", "SOLO"], ["outro", "OUTRO"]];
+const NAMES: [SectionLabel, string][] = [["intro", "INTRO"], ["verse", "VERSE"], ["build", "BUILD"], ["drop", "MAIN"], ["breakdown", "BREAK"], ["chorus", "CHORUS"], ["bridge", "BRIDGE"], ["inst", "INST"], ["solo", "SOLO"], ["outro", "OUTRO"]];
 
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const hex = (v: number[]) => "#" + v.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");

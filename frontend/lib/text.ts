@@ -2,7 +2,7 @@
  * Everything the device says about music. Dry label first; the friendly line only when WHY IT HITS
  * is on. Both are templates over measured facts. No fact, no sentence.
  */
-import type { SongEvent, Stem } from "./engine/types.ts";
+import type { SectionLabel, SongEvent, Stem } from "./engine/types.ts";
 
 const NAME: Record<Stem, string> = { vocals: "voice", other: "melody", bass: "bass", drums: "drums" };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -12,6 +12,12 @@ const list = (s: Stem[]) => {
 };
 const plural = (s: Stem[]) => s.length > 1 || s[0] === "drums";
 const bars = (n: number) => `${n} bar${n === 1 ? "" : "s"}`;
+
+/**
+ * What a section is called wherever one is shown. The network calls every loud part of a dance track a drop, eight of them in Running Free.
+ * Everywhere else here a drop is the moment when the bass or the drums come in, so the part goes by another name.
+ */
+export const sectionName = (label: SectionLabel): string => (label === "drop" ? "main" : label);
 
 export function padLabel(e: SongEvent): [string, string] {
   const bar = `BAR ${e.bar + 1}`;

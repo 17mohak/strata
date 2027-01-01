@@ -131,8 +131,8 @@ test("hot cues hold drops then vocal entries, memory cues hold sections", () => 
   ]);
   const memory = marks.filter((m) => m.attributes.Num === "-1");
   assert.deepEqual(memory.map((m) => m.attributes.Name), [
-    "INTRO · BAR 1", "VERSE 1 · BAR 9", "BUILD 1 · BAR 25", "DROP 1 · BAR 33", "BREAKDOWN · BAR 49",
-    "VERSE 2 · BAR 65", "BUILD 2 · BAR 81", "DROP 2 · BAR 89", "OUTRO · BAR 113",
+    "INTRO · BAR 1", "VERSE 1 · BAR 9", "BUILD 1 · BAR 25", "MAIN 1 · BAR 33", "BREAKDOWN · BAR 49",
+    "VERSE 2 · BAR 65", "BUILD 2 · BAR 81", "MAIN 2 · BAR 89", "OUTRO · BAR 113",
   ]);
   for (const m of marks) {
     const bar = Number(/BAR (\d+)$/.exec(m.attributes.Name)?.[1]) - 1;
@@ -157,9 +157,9 @@ test("at most ten memory cues, chosen by use", () => {
   const [vocal, drop] = song.analysis.events;
   song.analysis.events = [{ ...vocal, bar: 8, time: 1, index: 1 }, { ...drop, bar: 24, time: 2, index: 1 }, { ...drop, bar: 56, time: 3, index: 2 }];
   const memory = find(read(song), "POSITION_MARK").filter((m) => m.attributes.Num === "-1").map((m) => m.attributes.Name);
-  // Left out: verse 1, drop 1 and drop 2, which have hot cues, and the outro as the last of the least useful.
+  // Left out: verse 1, main 1 and main 2, which have hot cues, and the outro as the last of the least useful.
   assert.deepEqual(memory, ["INTRO · BAR 1", "BUILD 1 · BAR 17", "BREAKDOWN 1 · BAR 33", "VERSE 2 · BAR 41", "BUILD 2 · BAR 49",
-    "BREAKDOWN 2 · BAR 65", "VERSE 3 · BAR 73", "BRIDGE · BAR 81", "BUILD 3 · BAR 89", "DROP · BAR 97"]);
+    "BREAKDOWN 2 · BAR 65", "VERSE 3 · BAR 73", "BRIDGE · BAR 81", "BUILD 3 · BAR 89", "MAIN 3 · BAR 97"]);
 });
 
 test("vocal entries without a hot cue slot become memory cues", () => {
@@ -178,11 +178,11 @@ test("the first section cue waits for bar 1", () => {
   assert.equal(first?.attributes.Start, "1.098");
 });
 
-test("a drop section never contradicts its drop event", () => {
+test("only a drop is called a drop, not the part after it", () => {
   const song = makeSong();
   song.analysis.events = song.analysis.events.filter((e) => e.kind !== "drop" || e.index === 2);
   const names = find(read(song), "POSITION_MARK").map((m) => m.attributes.Name).filter((n) => n.startsWith("DROP"));
-  assert.deepEqual(names, ["DROP 2 · BAR 89", "DROP · BAR 33", "DROP 2 · BAR 89"]);
+  assert.deepEqual(names, ["DROP 2 · BAR 89"]);
 });
 
 test("collection and playlist refer to the same tracks", () => {
