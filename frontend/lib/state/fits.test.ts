@@ -5,7 +5,7 @@ import { byFit, over, STRETCHED } from "./fits.ts";
 import { unpackAnalysis } from "./unpack.ts";
 
 const at = (id: string) => unpackAnalysis(JSON.parse(readFileSync(new URL(`../../public/demos/${id}/analysis.json`, import.meta.url), "utf8"))).analysis;
-const free = at("131965"), mercedes = at("144631"), living = at("097037"), yojimbo = at("114393");
+const free = at("131965"), mercedes = at("144631"), living = at("097037"), yojimbo = at("114393"), ground = at("137299");
 const near = { ...free, grid: { ...free.grid, bpm: 168, beats: free.grid.beats.map((t) => (t * 170) / 168) }, key: { ...free.key, tonic: 6, mode: "minor" as const } };
 
 test("a song of nearly the same speed in a near key comes before every other, and half time counts as the same", () => {
@@ -20,6 +20,16 @@ test("a song of nearly the same speed in a near key comes before every other, an
 test("the songs that would sound stretched are told apart", () => {
   for (const other of [mercedes, living, yojimbo]) assert.ok(Math.abs(over(free, other).percent) > STRETCHED);
   assert.ok(Math.abs(over(living, mercedes).percent) < 0.1);
+});
+
+test("no song that would sound stretched comes before one that would not, however well its key fits", () => {
+  const all = { free, mercedes, living, yojimbo, ground };
+  for (const [id, song] of Object.entries(all)) {
+    const far = byFit(song, Object.entries(all).filter(([other]) => other !== id).map(([, analysis]) => ({ analysis }))).map((x) => Math.abs(x.fit!.percent) > STRETCHED);
+    assert.deepEqual(far, [...far].sort((x, y) => Number(x) - Number(y)), id);
+  }
+  assert.ok(over(living, yojimbo).notes > over(living, mercedes).notes);
+  assert.equal(byFit(living, [{ id: "yojimbo", analysis: yojimbo }, { id: "mercedes", analysis: mercedes }])[0].id, "mercedes");
 });
 
 test("a song without an analysis stays in the list, at the end", () => {
