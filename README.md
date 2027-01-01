@@ -237,7 +237,7 @@ Demo songs, from the Free Music Archive, each split into stems. Licences as show
 [Running Free](https://freemusicarchive.org/music/Michett_featuring_Kalipluche/single/Running_Free/) by Michett feat. Kalipluche, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
 [New Mercedes](https://freemusicarchive.org/music/Luce/MUZM_SZN/New_Mercedes) by Luce Lutu,
 [Yojimbo](https://freemusicarchive.org/music/Quaro/EP_1573/Quaro_-_Yojimbo) by Quaro,
-[Stronger Living](https://freemusicarchive.org/music/CuzOH_Black_Feat_Wordsmith/FrostWire_Creative_Commons_Mixtape_Volume_4/05_Wordsmith_Stronger_Living_The_Backstage_EP_FROSTCLICK_FROSTWIRE_CREATIVE_COMMONS_MIXTAPE_VOL_4) by Wordsmith and
+[Stronger Living](https://freemusicarchive.org/music/CuzOH_Black_Feat_Wordsmith/FrostWire_Creative_Commons_Mixtape_Volume_4/05_Wordsmith_Stronger_Living_The_Backstage_EP_FROSTCLICK_FROSTWIRE_CREATIVE_COMMONS_MIXTAPE_VOL_4) by CuzOH! Black feat. Wordsmith and
 [Feet on the Ground](https://freemusicarchive.org/music/To_Eris/Escape_1609/Feet_on_the_ground) by To Eris, all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Fonts: Archivo and JetBrains Mono, OFL. Textures, renders and sounds were made for this project.
