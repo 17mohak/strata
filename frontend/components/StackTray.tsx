@@ -1,12 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MixPlan } from "@/lib/mix/align";
 import type { Clash } from "@/lib/mix/clash";
 import { account } from "@/lib/state/account";
 import { controls, deck } from "@/lib/state/deck";
-import { DEMOS } from "@/lib/state/demos";
-import { listCrate } from "@/lib/state/library";
-import { bring, listen, place, stack, takeOff, trimGuest } from "@/lib/state/stack";
+import { byFit, STRETCHED, type Over } from "@/lib/state/fits";
+import { bring, listen, others, place, stack, takeOff, trimGuest, type Other } from "@/lib/state/stack";
 import { useStore } from "@/lib/state/store";
 import { SplitFirst } from "./SplitFirst";
 
@@ -25,31 +24,38 @@ function why(p: MixPlan): string {
   return parts.length ? `${parts.join(", and ")}.` : "No section changes meet here.";
 }
 
+const say = ({ percent, notes }: Over) => (Math.abs(percent) > STRETCHED ? `Speed ${signed(percent)}%. Will sound stretched` : `${Math.abs(percent) < 0.05 ? "Same speed" : `Speed ${signed(percent)}%`}, ${notes} of 7 notes shared`);
+
 export function StackTray({ open }: { open: boolean }) {
   const s = useStore(stack, (x) => x), a = useStore(deck, (d) => d.analysis), song = useStore(deck, (d) => d.song), split = useStore(deck, (d) => d.phase === "open"), saved = useStore(deck, (d) => d.crate), arrived = useStore(account, (x) => x.arrived);
-  const [mine, setMine] = useState<{ id: string; title: string; artist: string }[]>([]);
+  const [all, setAll] = useState<Other[]>([]), songs = useMemo(() => (a ? byFit(a, all.filter((x) => x.id !== song?.id)) : []), [a, all, song?.id]);
   useEffect(() => {
-    if (open) void listCrate().then(setMine, () => setMine([]));
+    if (open) void others().then(setAll);
   }, [open, saved, arrived]);
   if (!a || !song || !split || song.source === "link") return <SplitFirst>Then a second one can be laid over it here.</SplitFirst>;
 
   if (!s.guest)
     return (
       <div className="stackpick">
-        <p>{s.work ? `${s.work.text}${s.work.progress !== null ? ` ${Math.round(s.work.progress * 100)}%` : ""}` : `Pick a second song to lay over ${song.title}.`}</p>
+        {s.work ? <p role="status">{s.work.text}{s.work.progress !== null ? ` ${Math.round(s.work.progress * 100)}%` : ""}</p>
+          : songs.some((x) => !x.fit || Math.abs(x.fit.percent) <= STRETCHED) || !songs.length ? <p>Pick a second song to lay over {song.title}. Best fit first.</p>
+          : <p>No song here is near {Math.round(a.grid.bpm)} BPM. <button type="button" onClick={() => {
+            controls.sound("detent");
+            deck.set({ tab: "mash" });
+          }}>MASH</button> has two that fit each other.</p>}
         <ul className="crate">
-          {[...mine, ...DEMOS].filter((x) => x.id !== song.id).map((x) => (
+          {songs.map((x) => (
             <li key={x.id}><button type="button" disabled={!!s.work} onClick={() => {
               controls.sound("press");
               void bring(x.id);
-            }}><b>{x.title}</b><span>{x.artist || "Unknown artist"}</span></button></li>
+            }}><b>{x.title}</b><span>{x.artist || "Unknown artist"}</span>{x.fit && <small>{say(x.fit)}</small>}</button></li>
           ))}
         </ul>
       </div>
     );
 
   const mashed = s.drop !== null, p = s.plans[s.at], home = a.sections.findLast((x) => x.bar <= p.aBar), b = s.guest.analysis;
-  const guestTempo = b.grid.bpm * p.tempo.ratio, far = Math.abs(p.tempo.percent) > 6;
+  const guestTempo = b.grid.bpm * p.tempo.ratio, far = Math.abs(p.tempo.percent) > STRETCHED;
   const locked = p.key.locked, unsure = Math.min(a.key.confidence, b.key.confidence) < 0.5;
   return (
     <div className="exports stack">

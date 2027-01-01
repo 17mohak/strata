@@ -13,9 +13,9 @@ import type { Layers } from "../mix/render.ts";
 import { barAt, barFrom, beatFrom, heardAt, slid } from "../mix/slide.ts";
 import type { StretchNews, ToStretch } from "../work/stretch.worker.ts";
 import { controls, deck, freshStrips, type Strip } from "./deck.ts";
-import { DEMOS, loadAnalysis, loadLayers } from "./demos.ts";
+import { DEMOS, loadAnalysis, loadLayers, loadLight } from "./demos.ts";
 import { loadLayers as loadSound } from "./layers.ts";
-import { asShown, getSong, makeRoom, updateSong } from "./library.ts";
+import { allSongs, asShown, getSong, makeRoom, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 
 export interface Guest {
@@ -114,6 +114,14 @@ export function hand(id: string, pcm: Layers | null, fetched: boolean, relief: R
   worker.postMessage({ type: "song", pcm } satisfies ToStretch, pcm.flatMap(([l, r]) => [l.buffer, r.buffer]));
 }
 let arriving: Relief | null = null;
+
+/** A song that could go on top. */
+export type Other = Pick<Guest, "id" | "title" | "artist"> & { analysis: Analysis | null };
+/** The crate, newest first, and then the demos. */
+export async function others(): Promise<Other[]> {
+  const [light, mine] = await Promise.all([loadLight().catch(() => ({}) as Awaited<ReturnType<typeof loadLight>>), allSongs().catch(() => [])]);
+  return [...mine.sort((a, b) => b.added - a.added).map((s) => ({ id: s.id, title: s.title, artist: s.artist, analysis: asShown(s).analysis })), ...DEMOS.map(({ id, title, artist }) => ({ id, title, artist, analysis: light[id]?.analysis ?? null }))];
+}
 
 export async function bring(id: string) {
   const host = deck.get().song?.id;
