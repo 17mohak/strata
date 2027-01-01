@@ -50,6 +50,17 @@ export function levelsFor(a: Analysis, grid: Grid): BarLevels {
   return barLevels(energy, grid, a.duration, a.relief.rate);
 }
 
+/** The same where there is no drawing data, as in a list of songs or in one whose sound is elsewhere: each new bar is as loud as the old bar in its middle. */
+function carried(l: BarLevels, from: Grid, to: Grid): BarLevels {
+  const bars = to.downbeats.length, old = Array.from({ length: bars }, (_, b) => {
+    const middle = (barTime(to, b) + barTime(to, b + 1)) / 2, near = nearestBar(from, middle);
+    return Math.max(0, Math.min(l.bars - 1, barTime(from, near) > middle ? near - 1 : near));
+  });
+  const db = {} as BarLevels["db"], on = {} as BarLevels["on"];
+  for (const s of STEMS) [db[s], on[s]] = [Float32Array.from(old, (i) => l.db[s][i]), Uint8Array.from(old, (i) => l.on[s][i])];
+  return { bars, db, mix: Float32Array.from(old, (i) => l.mix[i]), on };
+}
+
 /**
  * The moments of a song in the bars of another grid. A new grid does not change what is heard, so none is found and none is lost: each goes
  * with the section it opens (`along`, old bar to new), or to the bar nearest to it. Its silences are counted again, in the new bars.
@@ -76,7 +87,7 @@ export function correct(base: { analysis: Analysis; levels: BarLevels }, c: Corr
   const a = base.analysis;
   if (!c.grid && !c.key && !c.sections && !c.drops) return base;
   const grid = c.grid ? constantGrid(c.grid.bpm, c.grid.anchor, c.grid.beatsPerBar, a.duration) : a.grid;
-  const levels = c.grid ? levelsFor(a, grid) : base.levels;
+  const drawn = STEMS.some((s) => a.relief.level[s].some((v) => v > 0)), levels = !c.grid ? base.levels : drawn ? levelsFor(a, grid) : carried(base.levels, a.grid, grid);
 
   const marks = c.sections ? c.sections.map((s) => ({ ...s, confidence: 1 })) : a.sections.map((s) => ({ time: s.start, label: s.label, confidence: s.confidence }));
   const barOf = (g: Grid, time: number) => (time < 0.5 ? 0 : nearestBar(g, time));

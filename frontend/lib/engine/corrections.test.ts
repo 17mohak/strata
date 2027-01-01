@@ -116,3 +116,15 @@ test("HALF leaves the sections and drops where they are heard, wherever the play
     now.forEach((t, i) => assert.ok(Math.abs(t - was[i]) < 0.02, `${title}, from bar ${bar + 1}: ${was[i]} moved to ${t}`));
   }
 });
+
+test("a song without its picture keeps its layers on a corrected grid", () => {
+  for (const { title, analysis, levels } of demos) for (const [name, grid] of Object.entries(grids(analysis))) {
+    const bare = { ...analysis, relief: { rate: 1, columns: 0, bands: 1, level: Object.fromEntries(STEMS.map((s) => [s, new Float32Array()])), bandLevel: {} } } as unknown as Analysis;
+    const full = correct({ analysis, levels }, { grid }).levels, now = correct({ analysis: bare, levels }, { grid }).levels;
+    assert.equal(now.bars, full.bars);
+    for (const s of STEMS) {
+      const same = now.on[s].filter((x, i) => x === full.on[s][i]).length / now.bars;
+      assert.ok(same > 0.85, `${title}, ${name}: ${s} agrees in ${Math.round(same * 100)}% of the bars`);
+    }
+  }
+});
