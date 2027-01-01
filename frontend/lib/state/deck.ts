@@ -18,6 +18,7 @@ import { account, flatRelief, mirror, startAccount, unmirror } from "./account.t
 import { DEMOS, loadAnalysis, loadLayers, type Demo } from "./demos.ts";
 import { getSong, hashFile, loadAudio, makeRoom, putSong, removeSong, saveAudio, updateSong } from "./library.ts";
 import { drive, dropDrive, keepOriginal, tendDrive } from "./drive.ts";
+import { demoEdits, keepDemo } from "./edits.ts";
 import { NO_DRIVE, waysTo } from "./layers.ts";
 import { dropSound } from "./sound.ts";
 import { Store } from "./store.ts";
@@ -206,15 +207,15 @@ class Controls {
     const signal = this.reset();
     deck.set({ song: { id: demo.id, title: demo.title, artist: demo.artist, source: "demo", demo, duration: 0 }, work: { text: "Loading", progress: null, eta: null, device: null } });
     try {
-      const { analysis, levels } = await loadAnalysis(demo, signal), kept = (await getSong(demo.id).catch(() => undefined))?.corrections ?? {};
+      const { analysis, levels } = await loadAnalysis(demo, signal), { corrections, cue } = demoEdits(demo.id);
       if (signal.aborted) return;
       this.player.load(Math.round(analysis.duration * SAMPLE_RATE));
       // before the split all four sound together, which is the song itself
       this.applyMix(5);
       this.early = false;
       this.silent = true;
-      deck.set((s) => ({ song: { ...s.song!, duration: analysis.duration }, total: analysis.duration, splitUpTo: analysis.duration, phase: "solid", work: { text: "Loading the sound", progress: 0, eta: null, device: null }, cue: 0 }));
-      this.settle({ analysis, levels }, kept);
+      deck.set((s) => ({ song: { ...s.song!, duration: analysis.duration }, total: analysis.duration, splitUpTo: analysis.duration, phase: "solid", work: { text: "Loading the sound", progress: 0, eta: null, device: null }, cue }));
+      this.settle({ analysis, levels }, corrections);
       await loadLayers(demo, this.player.ctx, (s, pcm, done) => {
         this.player.audio(STEMS.indexOf(s), 0, pcm);
         deck.set((d) => ({ work: d.work && { ...d.work, progress: done } }));
@@ -454,13 +455,19 @@ class Controls {
     deck.set({ base, corrections, analysis, levels, relief: analysis.relief });
   }
 
+  /** Where a correction or a cue is kept: a demo's on this device, a song's with the song. */
+  private remember({ id, source }: Song, patch: { corrections: Corrections } | { cue: number }) {
+    if (source === "demo") keepDemo(id, patch);
+    else void updateSong(id, patch).then(() => mirror(id)).catch(() => {});
+  }
+
   setCorrections(patch: Partial<Corrections> | null) {
     const { base, corrections, song, loop } = deck.get();
     if (!base || !song) return;
     const next = patch === null ? {} : { ...corrections, ...patch };
     this.settle(base, next);
     if (loop) this.setLoop(loop); // the same bars, now somewhere else
-    void updateSong(song.id, { corrections: next }).then(() => mirror(song.id)).catch(() => {});
+    this.remember(song, { corrections: next });
   }
 
   /** A fresh upload is ready: crack it, then put it in the crate while it plays. */
@@ -679,8 +686,7 @@ class Controls {
     } else if (Math.abs(this.position - s.cue) > 0.05) {
       const cue = s.analysis ? this.snapBeat(this.position) : this.position;
       deck.set({ cue });
-      const { id, source } = s.song;
-      if (source === "file") void updateSong(id, { cue }).then(() => mirror(id)).catch(() => {});
+      if (s.song.source !== "link") this.remember(s.song, { cue });
     } else this.player.seek(s.cue);
   }
   private snapBeat(t: number) {

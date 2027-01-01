@@ -79,7 +79,7 @@ for sound or, once Google sign-in is switched on, through a Strata folder in you
 |---|---|
 | **Deck** | A jog wheel with weight, four channel strips with real meters, pads for every drop, vocal entry and section |
 | **WHY IT HITS** | One plain line about a moment, filled in from measurements. No measurement, no sentence |
-| **Tune** | Correct the grid, key, sections and drops by hand. Corrections go into every export |
+| **Tune** | Correct the grid, key, sections and drops by hand. Corrections are kept, in the demo songs too, and go into every export |
 | **Export** | Stems as WAV, rekordbox XML, markers for Premiere and Resolve, a link, a video of the split |
 | **Crate** | Drop one song, many, or a whole folder. They are split one after another while you keep playing |
 | **Yours** | Songs are split on your device. Titles are counted, without names attached, and you can turn that off. Accounts are optional. Visits are counted without cookies |

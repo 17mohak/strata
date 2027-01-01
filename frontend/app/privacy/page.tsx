@@ -17,7 +17,7 @@ export default function Privacy() {
       </ul>
 
       <h2>Without an account</h2>
-      <p>The songs you add, their layers and what Strata worked out about them are kept in your browser&rsquo;s own storage, on your device. Remove a song in the crate to delete it, or clear the site&rsquo;s data in your browser to delete everything.</p>
+      <p>The songs you add, their layers and what Strata worked out about them are kept in your browser&rsquo;s own storage, on your device. What you change in a demo song is kept there too. Remove a song in the crate to delete it, or clear the site&rsquo;s data in your browser to delete everything.</p>
 
       <h2>Which songs are split</h2>
       <p>When a song has been split, Strata sends its title and artist, as written inside the file, with its tempo, its key and whether it worked. I use this to see what people play and what goes wrong.</p>

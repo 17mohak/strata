@@ -15,6 +15,7 @@ import type { StretchNews, ToStretch } from "../work/stretch.worker.ts";
 import { controls, deck, freshStrips, type Strip } from "./deck.ts";
 import { DEMOS, loadAnalysis, loadLayers, loadLight } from "./demos.ts";
 import { loadLayers as loadSound } from "./layers.ts";
+import { demoShown } from "./edits.ts";
 import { allSongs, asShown, getSong, makeRoom, updateSong } from "./library.ts";
 import { Store } from "./store.ts";
 
@@ -84,7 +85,7 @@ const wordy = (e: unknown) => (e as Error).message;
 export async function fetchGuest(id: string, signal: AbortSignal, progress: (share: number) => void): Promise<{ guest: Guest; pcm: Layers | null; fetched: boolean }> {
   const demo = DEMOS.find((d) => d.id === id);
   if (demo) {
-    const guest = { id, title: demo.title, artist: demo.artist, ...(await loadAnalysis(demo, signal)) }, got = {} as Record<Stem, Layers[number]>;
+    const guest = { id, title: demo.title, artist: demo.artist, ...demoShown(id, await loadAnalysis(demo, signal)) }, got = {} as Record<Stem, Layers[number]>;
     await loadLayers(demo, controls.player.ctx, (s, pcm, done) => {
       got[s] = pcm;
       progress(done);
